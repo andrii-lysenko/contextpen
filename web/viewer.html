@@ -1,0 +1,860 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+		<link rel="stylesheet" href="/media.css" />
+		<title>ContextPen viewer</title>
+		<style>
+			body {
+				margin: 0;
+				background: var(--bg);
+				color: var(--text);
+				font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+				display: grid;
+				grid-template-rows: 46px minmax(0, 1fr) auto auto;
+				/* The page is the window's width, whatever a row would like: the controls give way, not the page. */
+				grid-template-columns: minmax(0, 1fr);
+				overflow: hidden;
+			}
+			.versus {
+				display: flex;
+				gap: 6px;
+				align-items: baseline;
+				color: var(--muted);
+				white-space: nowrap;
+				min-width: 0;
+			}
+			.versus b {
+				color: var(--text);
+				font-weight: 550;
+				overflow: hidden;
+				text-overflow: ellipsis;
+			}
+			.compare-wrap {
+				position: relative;
+				flex: none;
+			}
+			.compare {
+				all: unset;
+				cursor: pointer;
+				padding: 5px 11px;
+				border-radius: 8px;
+				font-size: 13px;
+				box-shadow: inset 0 0 0 1px var(--line);
+			}
+			.compare:hover,
+			.compare.on {
+				background: var(--raise);
+			}
+			.menu {
+				position: absolute;
+				right: 0;
+				top: calc(100% + 6px);
+				z-index: 20;
+				width: 300px;
+				padding: 6px;
+				border-radius: 12px;
+				background: var(--panel);
+				box-shadow: 0 0 0 1px var(--line), 0 16px 40px rgba(0, 0, 0, 0.5);
+			}
+			.menu p {
+				margin: 6px 8px 8px;
+				color: var(--muted);
+				font-size: 12.5px;
+			}
+			.menu button {
+				all: unset;
+				box-sizing: border-box;
+				display: flex;
+				width: 100%;
+				gap: 8px;
+				align-items: baseline;
+				padding: 7px 8px;
+				border-radius: 8px;
+				cursor: pointer;
+			}
+			.menu button:hover {
+				background: var(--raise);
+			}
+			.menu button span {
+				flex: 1;
+				overflow: hidden;
+				text-overflow: ellipsis;
+				white-space: nowrap;
+			}
+			.menu button small {
+				color: var(--faint);
+				font-variant-numeric: tabular-nums;
+			}
+			.menu button.on span::before {
+				content: "✓ ";
+				color: var(--person-light);
+			}
+			.menu button:focus-visible {
+				outline: 2px solid var(--person-light);
+			}
+			.stage {
+				position: relative;
+				min-height: 0;
+				min-width: 0;
+			}
+			.frame,
+			.other {
+				position: absolute;
+				inset: 16px 18px;
+			}
+			.frame video,
+			.frame img,
+			.frame canvas.shader,
+			.other video {
+				width: 100%;
+				height: 100%;
+				object-fit: contain;
+				display: block;
+			}
+			.frame video[hidden] {
+				display: none;
+			}
+			.frame .sound {
+				display: grid;
+				place-items: center;
+				height: 100%;
+				padding: 0 24px;
+				text-align: center;
+				color: var(--muted);
+				font: 500 22px/1.3 -apple-system, system-ui, sans-serif;
+				overflow-wrap: anywhere;
+			}
+			/* Compare, side by side: the other cut on the left, this one on the right. */
+			.stage.side .other {
+				right: calc(50% + 6px);
+			}
+			.stage.still .frame {
+				bottom: 84px;
+			}
+			.stage.side .frame {
+				left: calc(50% + 6px);
+			}
+			/* Compare, wiped: the other cut over this one, showing left of the handle. */
+			.stage.wipe .other {
+				pointer-events: none;
+				z-index: 1;
+			}
+			.cut {
+				position: absolute;
+				top: 6px;
+				z-index: 2;
+				padding: 2px 8px;
+				border-radius: 6px;
+				background: rgba(0, 0, 0, 0.6);
+				font-size: 11.5px;
+				pointer-events: none;
+			}
+			.handle {
+				position: absolute;
+				top: 0;
+				bottom: 0;
+				width: 2px;
+				margin-left: -1px;
+				background: #fff;
+				z-index: 3;
+				cursor: ew-resize;
+				touch-action: none;
+			}
+			.handle::after {
+				content: "⇆";
+				position: absolute;
+				top: 50%;
+				left: 50%;
+				transform: translate(-50%, -50%);
+				width: 30px;
+				height: 30px;
+				border-radius: 50%;
+				background: #fff;
+				color: #111;
+				display: grid;
+				place-items: center;
+				font-size: 15px;
+			}
+			/* A shader's controls: its name, the slider (or colour, or switch), and the value now. */
+			/* A file the browser can't play: what's wrong and what to do, over the black. */
+			.media-error {
+				position: absolute;
+				inset: 50% 12% auto;
+				transform: translateY(-50%);
+				padding: 14px 16px;
+				border-radius: 10px;
+				background: rgba(60, 14, 14, 0.9);
+				box-shadow: 0 0 0 1px rgba(255, 110, 110, 0.4);
+				color: #ffd9d6;
+				text-align: center;
+				z-index: 2;
+			}
+			/* What the compiler said, over the picture, while the last good version keeps drawing under it. */
+			.shader-errors {
+				position: absolute;
+				left: 12px;
+				right: 12px;
+				bottom: 12px;
+				max-height: 45%;
+				overflow: auto;
+				padding: 10px 12px;
+				border-radius: 10px;
+				background: rgba(60, 14, 14, 0.9);
+				box-shadow: 0 0 0 1px rgba(255, 110, 110, 0.4);
+				font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+				color: #ffd9d6;
+				z-index: 2;
+			}
+			.shader-errors[hidden] {
+				display: none;
+			}
+			.shader-errors h3 {
+				margin: 0 0 4px;
+				font: 600 13px -apple-system, system-ui, sans-serif;
+				color: #fff;
+			}
+			.shader-errors p {
+				margin: 0;
+			}
+			.shader-errors small {
+				display: block;
+				margin-top: 6px;
+				color: #f0b3ad;
+				font-family: -apple-system, system-ui, sans-serif;
+			}
+			.controls {
+				display: flex;
+				align-items: center;
+				gap: 4px;
+				min-width: 0;
+				overflow-x: auto;
+				scrollbar-width: none;
+				padding: 7px 14px;
+				border-top: 1px solid var(--line);
+				background: var(--panel);
+			}
+			.controls button {
+				all: unset;
+				flex: none;
+				white-space: nowrap;
+				min-width: 32px;
+				height: 32px;
+				padding: 0 7px;
+				box-sizing: border-box;
+				display: grid;
+				place-items: center;
+				border-radius: 8px;
+				cursor: pointer;
+				color: var(--text);
+				font-size: 13px;
+				font-variant-numeric: tabular-nums;
+			}
+			.controls button:hover {
+				background: rgba(255, 255, 255, 0.08);
+			}
+			.controls button.on {
+				background: color-mix(in srgb, var(--person-light) 22%, transparent);
+				color: #c9d6ff;
+			}
+			/* A file that can't be shown has nothing to play: Play and Loop look it, and take no pointer. */
+			.controls button:disabled {
+				opacity: 0.38;
+				cursor: default;
+				pointer-events: none;
+			}
+			.controls .play {
+				width: 34px;
+				height: 34px;
+				padding: 0;
+				border-radius: 50%;
+				background: var(--text);
+				color: #111;
+				margin-right: 4px;
+			}
+			.controls .play:hover {
+				background: #fff;
+			}
+			.clock {
+				flex: none;
+				white-space: nowrap;
+				font-variant-numeric: tabular-nums;
+				color: var(--muted);
+				padding: 0 8px;
+			}
+			.clock b {
+				color: var(--text);
+				font-weight: 600;
+			}
+			.hint {
+				margin-left: auto;
+				margin-right: 8px;
+				color: var(--faint);
+				font-size: 12.5px;
+				white-space: nowrap;
+				overflow: hidden;
+				text-overflow: ellipsis;
+				min-width: 0;
+			}
+			.hint kbd {
+				font: 11px ui-monospace, SFMono-Regular, Menlo, monospace;
+				border: 1px solid var(--line);
+				border-radius: 5px;
+				padding: 0 4px;
+			}
+			.controls .expand {
+				margin-left: 6px;
+				gap: 6px;
+				display: flex;
+				border: 1px solid var(--line);
+				padding: 0 10px;
+			}
+			.controls .expand svg {
+				transition: transform 160ms ease;
+			}
+			.controls .expand[aria-expanded="true"] svg {
+				transform: rotate(180deg);
+			}
+			.controls .expand .n {
+				color: var(--muted);
+			}
+			.zoom {
+				flex: none;
+				display: flex;
+				align-items: center;
+				gap: 2px;
+				margin-left: 6px;
+			}
+			.zoom[hidden] {
+				display: none;
+			}
+			.zoom input {
+				width: 96px;
+				accent-color: var(--person-light);
+			}
+			/* One compact timeline to start with; expanded, every track, taller, and zoomable. */
+			.timeline {
+				--track-h: 68px;
+				--lane-h: 26px;
+				display: grid;
+				grid-template-columns: minmax(0, 1fr);
+				padding: 4px 18px 92px;
+				background: var(--panel);
+				user-select: none;
+			}
+			.timeline.expanded {
+				--track-h: 112px;
+				max-height: 62vh;
+				overflow-y: auto;
+				padding-bottom: 84px;
+			}
+			.timeline.edit.expanded {
+				grid-template-columns: 84px minmax(0, 1fr);
+				column-gap: 14px;
+			}
+			.gutter {
+				display: none;
+			}
+			.timeline.edit.expanded .gutter {
+				display: flex;
+				flex-direction: column;
+				gap: 4px;
+				padding-top: calc(44px + var(--track-h) + 8px);
+			}
+			.gutter span {
+				height: var(--lane-h);
+				line-height: var(--lane-h);
+				font-size: 11px;
+				color: #a0a0a5;
+				text-align: right;
+				white-space: nowrap;
+				overflow: hidden;
+				text-overflow: ellipsis;
+			}
+			/* Room at each end, so a pin or a selection's edge at the very start or end isn't cut off. */
+			.scroller {
+				overflow: hidden;
+				min-width: 0;
+				padding: 0 12px;
+				margin: 0 -12px;
+			}
+			.timeline.expanded .scroller {
+				overflow-x: auto;
+				scrollbar-width: thin;
+				scrollbar-color: #47474c transparent;
+			}
+			.sheet {
+				position: relative;
+				width: 100%;
+				padding-bottom: 2px;
+			}
+			.ruler {
+				position: relative;
+				height: 18px;
+				font-size: 11px;
+				color: var(--muted);
+				font-variant-numeric: tabular-nums;
+				cursor: ew-resize;
+			}
+			.ruler span {
+				position: absolute;
+				top: 0;
+				transform: translateX(-50%);
+				white-space: nowrap;
+				pointer-events: none;
+			}
+			.ruler span.first {
+				transform: none;
+			}
+			.ruler span.last {
+				transform: translateX(-100%);
+			}
+			.ruler span.first::after {
+				left: 0;
+			}
+			.ruler span.last::after {
+				left: 100%;
+			}
+			.ruler span::after {
+				content: "";
+				position: absolute;
+				left: 50%;
+				top: 14px;
+				height: 4px;
+				border-left: 1px solid var(--line);
+			}
+			/* Each mark with a time, as a numbered pin. */
+			.pins {
+				position: relative;
+				height: 26px;
+			}
+			.pin {
+				position: absolute;
+				top: 2px;
+				width: 20px;
+				height: 20px;
+				margin-left: -10px;
+				border-radius: 50%;
+				background: var(--person);
+				color: #fff;
+				font: 600 11px/20px -apple-system, system-ui, sans-serif;
+				text-align: center;
+				box-shadow: 0 0 0 2px var(--panel);
+				cursor: pointer;
+				/* Over the playhead's line, so a pin at the playhead still reads. */
+				z-index: 5;
+			}
+			.pin.claude {
+				background: var(--claude);
+			}
+			.pin.resolved {
+				background: var(--ok);
+			}
+			.pin:hover {
+				transform: scale(1.15);
+			}
+			.pin.many {
+				width: auto;
+				min-width: 20px;
+				padding: 0 6px;
+				margin-left: 0;
+				border-radius: 10px;
+				transform: translateX(-50%);
+			}
+			.pin.many:hover {
+				transform: translateX(-50%) scale(1.15);
+			}
+			.track {
+				position: relative;
+				height: var(--track-h);
+				border-radius: 10px;
+				overflow: clip;
+				background: #232325;
+				cursor: crosshair;
+			}
+			.paint {
+				position: absolute;
+				top: 0;
+				left: 0;
+				pointer-events: none;
+			}
+			/* The edit's cuts, on the compact timeline too: where one shot gives way to the next. */
+			.cuts span {
+				position: absolute;
+				top: 0;
+				height: 56%;
+				border-left: 1px solid rgba(255, 255, 255, 0.5);
+				pointer-events: none;
+			}
+			/* A mark on the timeline, as an editor shows a region: tinted, a bar along its top, the comment on it. */
+			.band {
+				--tone: 125, 156, 255;
+				position: absolute;
+				top: 0;
+				bottom: 0;
+				border-radius: 4px;
+				background: rgba(var(--tone), 0.13);
+				box-shadow:
+					inset 1px 0 0 rgba(var(--tone), 0.7),
+					inset -1px 0 0 rgba(var(--tone), 0.7);
+				pointer-events: none;
+			}
+			.band::before {
+				content: "";
+				position: absolute;
+				left: 0;
+				right: 0;
+				top: 0;
+				height: 3px;
+				border-radius: 4px 4px 0 0;
+				background: rgb(var(--tone));
+			}
+			.band.claude {
+				--tone: 245, 42, 101;
+			}
+			.band.resolved {
+				--tone: 60, 196, 136;
+				background: rgba(var(--tone), 0.07);
+			}
+			.band .label {
+				all: unset;
+				box-sizing: border-box;
+				position: absolute;
+				top: 7px;
+				left: 5px;
+				max-width: calc(100% - 10px);
+				padding: 1px 6px;
+				border-radius: 5px;
+				background: rgba(14, 14, 16, 0.74);
+				color: #eeeef0;
+				font: 500 11px/16px -apple-system, system-ui, sans-serif;
+				white-space: nowrap;
+				overflow: hidden;
+				text-overflow: ellipsis;
+				pointer-events: auto;
+				cursor: pointer;
+			}
+			.band .label:hover {
+				background: rgba(14, 14, 16, 0.92);
+				box-shadow: 0 0 0 1px rgba(var(--tone), 0.8);
+			}
+			/* The selection: over the track and the lanes, with an edge to drag at each end and its times above. */
+			.selection {
+				position: absolute;
+				top: 44px;
+				bottom: 0;
+				background: rgba(125, 156, 255, 0.16);
+				border-left: 2px solid var(--person-light);
+				border-right: 2px solid var(--person-light);
+				pointer-events: none;
+				z-index: 3;
+			}
+			.selection[hidden] {
+				display: none;
+			}
+			.selection.items {
+				background: rgba(125, 156, 255, 0.08);
+				border-style: dashed;
+			}
+			.selection .edge {
+				position: absolute;
+				top: -26px;
+				bottom: 0;
+				width: 14px;
+				pointer-events: auto;
+				cursor: ew-resize;
+			}
+			.selection .edge.in {
+				left: -8px;
+			}
+			.selection .edge.out {
+				right: -8px;
+			}
+			.selection .edge::after {
+				content: "";
+				position: absolute;
+				left: 4px;
+				top: 30px;
+				width: 6px;
+				height: 22px;
+				border-radius: 3px;
+				background: var(--person-light);
+				box-shadow: 0 0 0 2px var(--panel);
+			}
+			.selection .edge b {
+				position: absolute;
+				top: 3px;
+				padding: 1px 6px;
+				border-radius: 6px;
+				background: var(--person-light);
+				color: #0d1630;
+				font: 600 11px/16px -apple-system, system-ui, sans-serif;
+				font-variant-numeric: tabular-nums;
+				white-space: nowrap;
+			}
+			.selection .edge.in b {
+				right: 7px;
+			}
+			.selection .edge.out b {
+				left: 7px;
+			}
+			.selection .length {
+				position: absolute;
+				top: 6px;
+				left: 50%;
+				transform: translateX(-50%);
+				padding: 1px 7px;
+				border-radius: 6px;
+				background: rgba(0, 0, 0, 0.62);
+				font-size: 11px;
+				font-variant-numeric: tabular-nums;
+				white-space: nowrap;
+			}
+			.snapline {
+				position: absolute;
+				top: 18px;
+				bottom: 0;
+				border-left: 1px dashed #f5c451;
+				pointer-events: none;
+				z-index: 3;
+			}
+			.snapline[hidden] {
+				display: none;
+			}
+			/* The playhead runs through the ruler, the track and every lane; its head scrubs. */
+			.playhead {
+				position: absolute;
+				top: 0;
+				bottom: 0;
+				width: 2px;
+				margin-left: -1px;
+				background: #fff;
+				box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
+				pointer-events: none;
+				z-index: 4;
+			}
+			.playhead .head {
+				position: absolute;
+				top: 0;
+				left: -5px;
+				width: 12px;
+				height: 12px;
+				border-radius: 2px 2px 6px 6px;
+				background: #fff;
+				pointer-events: auto;
+				cursor: ew-resize;
+			}
+			.hovertime {
+				position: absolute;
+				bottom: 4px;
+				padding: 1px 6px;
+				border-radius: 6px;
+				background: rgba(0, 0, 0, 0.7);
+				font-size: 11px;
+				transform: translateX(-50%);
+				pointer-events: none;
+				display: none;
+				font-variant-numeric: tabular-nums;
+				z-index: 2;
+			}
+			.lanes {
+				display: none;
+				flex-direction: column;
+				gap: 4px;
+				margin-top: 8px;
+			}
+			.timeline.expanded .lanes {
+				display: flex;
+			}
+			.lane {
+				position: relative;
+				height: var(--lane-h);
+				border-radius: 6px;
+				background: #1b1b1d;
+			}
+			.clip {
+				position: absolute;
+				top: 2px;
+				bottom: 2px;
+				min-width: 3px;
+				padding: 0 6px;
+				border-radius: 4px;
+				overflow: hidden;
+				white-space: nowrap;
+				text-overflow: ellipsis;
+				font: 500 11px/22px -apple-system, system-ui, sans-serif;
+				color: #eeeef0;
+				cursor: pointer;
+				box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+			}
+			.clip:hover {
+				filter: brightness(1.25);
+			}
+			.clip.now {
+				box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.85);
+			}
+			/* Picked to comment on, and commented on already. */
+			.clip.chosen {
+				box-shadow: inset 0 0 0 2px var(--person-light), 0 0 0 2px rgba(125, 156, 255, 0.35);
+				filter: brightness(1.3);
+				z-index: 1;
+			}
+			.clip.marked {
+				padding-right: 26px;
+				box-shadow: inset 0 0 0 1.5px var(--person-light);
+			}
+			.clip .tag {
+				position: absolute;
+				top: 3px;
+				right: 3px;
+				min-width: 16px;
+				height: 16px;
+				padding: 0 4px;
+				box-sizing: border-box;
+				border-radius: 8px;
+				background: var(--person);
+				color: #fff;
+				font: 600 10px/16px -apple-system, system-ui, sans-serif;
+				text-align: center;
+			}
+			.clip .tag.claude {
+				background: var(--claude);
+			}
+			.clip .tag.resolved {
+				background: var(--ok);
+			}
+			.clip.video {
+				background: #34465c;
+			}
+			.clip.speech {
+				background: #54447a;
+			}
+			.clip.audio {
+				background: #36574a;
+			}
+			.clip.graphics {
+				background: #6a5330;
+			}
+			.clip.captions {
+				background: #5a3d4c;
+			}
+			.clip.markers {
+				background: #7a3d3d;
+			}
+			@media (max-width: 820px) {
+				.layout {
+					grid-template-columns: 1fr;
+					grid-template-rows: minmax(0, 1fr) minmax(110px, 32%);
+				}
+				.side {
+					border-left: 0;
+					border-top: 1px solid var(--line);
+				}
+				.hint,
+				.meta,
+				.zoom input,
+				.composer .keys {
+					display: none;
+				}
+				.timeline.edit.expanded {
+					grid-template-columns: 62px minmax(0, 1fr);
+				}
+				/* Expanded on a phone, the timeline leaves the picture room. */
+				.timeline.expanded {
+					max-height: 44vh;
+				}
+				/* The controls wrap to a second line rather than scroll out of reach. */
+				.controls {
+					flex-wrap: wrap;
+					row-gap: 2px;
+					overflow: visible;
+				}
+			}
+		</style>
+	</head>
+	<body>
+		<header class="bar">
+			<span class="brand"><span class="mark"></span>ContextPen</span>
+			<span class="file"></span>
+			<span class="versus" hidden>vs <b class="other-name"></b></span>
+			<span class="spacer"></span>
+			<span class="meta"></span>
+			<span class="seg modes" hidden><button data-mode="side" class="on" type="button">Side by side</button><button data-mode="wipe" type="button">Wipe</button></span>
+			<span class="compare-wrap" hidden>
+				<button class="compare" type="button" aria-haspopup="menu">Compare</button>
+				<div class="menu" role="menu" hidden></div>
+			</span>
+		</header>
+		<div class="layout">
+			<main class="stage">
+				<div class="frame"></div>
+			</main>
+			<aside class="side" aria-label="Marks">
+				<section class="now" aria-label="At the playhead" hidden></section>
+				<header class="side-head">
+					<b>Marks</b><span class="count">0</span><span class="spacer"></span>
+					<span class="seg filter"><button class="on" data-filter="all" type="button">All</button><button data-filter="open" type="button">Open</button><button data-filter="resolved" type="button">Resolved</button></span>
+				</header>
+				<div class="cards"></div>
+				<p class="empty-list">Draw on the picture, or drag along the timeline: your marks list here in time order, with what came of them.</p>
+			</aside>
+		</div>
+		<section class="controls">
+			<button class="play" type="button" aria-label="Play (space or K)">
+				<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M7 5v14l12-7z" fill="currentColor" /></svg>
+			</button>
+			<button class="back" type="button" title="Back a frame (,)" aria-label="Back a frame">‹</button>
+			<button class="on-frame" type="button" title="On a frame (.)" aria-label="On a frame">›</button>
+			<span class="clock"><b class="now-time">0:00.00</b> / <span class="total">0:00.00</span></span>
+			<span class="hint">Drag along the timeline to comment on a stretch · draw on the picture (P) · <kbd>I</kbd> <kbd>O</kbd> in and out · <kbd>[</kbd> <kbd>]</kbd> marks · <kbd>J</kbd> <kbd>K</kbd> <kbd>L</kbd></span>
+			<button class="speed" type="button" title="Speed">1×</button>
+			<button class="loop" type="button" title="Loop the selection, or the marked stretch under the playhead">⟲ Loop</button>
+			<button class="sound-toggle" type="button" title="Sound (M)">🔊</button>
+			<span class="zoom" hidden>
+				<button class="zoom-out" type="button" title="Zoom out (−)" aria-label="Zoom out">−</button>
+				<input class="zoom-level" type="range" min="0" max="1000" value="0" aria-label="Zoom" />
+				<button class="zoom-in" type="button" title="Zoom in (=)" aria-label="Zoom in">+</button>
+				<button class="zoom-fit" type="button" title="Fit the whole length (\)">Fit</button>
+			</span>
+			<button class="expand" type="button" aria-expanded="false"></button>
+		</section>
+		<section class="timeline" aria-label="Timeline">
+			<div class="gutter" aria-hidden="true"></div>
+			<div class="scroller">
+				<div class="sheet">
+					<div class="ruler" title="Drag to scrub"></div>
+					<div class="pins" aria-label="Marks on the timeline"></div>
+					<div class="track">
+						<canvas class="paint"></canvas>
+						<div class="cuts"></div>
+						<div class="bands"></div>
+						<div class="hovertime"></div>
+					</div>
+					<div class="lanes" aria-label="The edit's tracks"></div>
+					<div class="selection" hidden>
+						<span class="edge in" title="Drag to move the start (Alt: no snapping)"><b></b></span>
+						<span class="edge out" title="Drag to move the end (Alt: no snapping)"><b></b></span>
+						<span class="length"></span>
+					</div>
+					<div class="snapline" hidden></div>
+					<div class="playhead"><span class="head"></span></div>
+				</div>
+			</div>
+		</section>
+		<div class="composer" role="dialog" aria-label="Comment for Claude" hidden>
+			<div class="what"><span class="what-words"></span><button class="close" type="button" aria-label="Cancel (Esc)" title="Cancel (Esc)">✕</button></div>
+			<form>
+				<input type="text" autocomplete="off" spellcheck="true" placeholder="What should change here?" aria-label="Comment" />
+				<button type="submit" class="add">Add</button>
+			</form>
+			<div class="actions">
+				<button type="button" class="play-sel">▶ Play it</button>
+				<button type="button" class="loop-sel">⟲ Loop it</button>
+				<span class="keys"><kbd>↵</kbd> add · <kbd>⌘↵</kbd> add and send · <kbd>Esc</kbd> cancel</span>
+			</div>
+		</div>
+		<script type="module" src="/viewer.js"></script>
+	</body>
+</html>

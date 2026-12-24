@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+		<link rel="stylesheet" href="/media.css" />
+		<title>ContextPen 3D</title>
+		<style>
+			body {
+				margin: 0;
+				background: var(--bg);
+				color: var(--text);
+				font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+				display: grid;
+				grid-template-rows: 46px minmax(0, 1fr);
+				grid-template-columns: minmax(0, 1fr);
+				overflow: hidden;
+			}
+			.stage {
+				position: relative;
+				min-height: 0;
+				min-width: 0;
+				overflow: hidden;
+			}
+			.view,
+			.view canvas {
+				position: absolute;
+				inset: 0;
+				width: 100%;
+				height: 100%;
+				display: block;
+			}
+			.view canvas {
+				cursor: grab;
+				touch-action: none;
+			}
+			.view canvas.over {
+				cursor: pointer;
+			}
+			/* A mark's pin, where it touches the model; dimmer when the model is in front of it. */
+			.pins3d {
+				position: absolute;
+				inset: 0;
+				pointer-events: none;
+			}
+			.pin3d {
+				position: absolute;
+				min-width: 22px;
+				height: 22px;
+				margin: -11px 0 0 -11px;
+				padding: 0 6px;
+				border-radius: 11px;
+				background: var(--person);
+				color: #fff;
+				font: 600 11px/22px -apple-system, system-ui, sans-serif;
+				text-align: center;
+				box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.35);
+				pointer-events: auto;
+				cursor: pointer;
+				transition: opacity 120ms ease;
+			}
+			.pin3d.claude {
+				background: var(--claude);
+			}
+			.pin3d.resolved {
+				background: var(--ok);
+			}
+			.pin3d.behind {
+				opacity: 0.38;
+			}
+			.pin3d:hover {
+				opacity: 1;
+				transform: scale(1.12);
+			}
+			.tools {
+				position: absolute;
+				top: 12px;
+				left: 12px;
+				display: flex;
+				gap: 4px;
+			}
+			.tools button {
+				all: unset;
+				padding: 5px 10px;
+				border-radius: 8px;
+				background: rgba(19, 19, 21, 0.72);
+				box-shadow: 0 0 0 1px var(--line);
+				color: var(--muted);
+				font-size: 12.5px;
+				cursor: pointer;
+			}
+			.tools button:hover,
+			.tools button.on {
+				color: var(--text);
+			}
+			.tools button.on {
+				box-shadow: 0 0 0 1px var(--person-light);
+			}
+			.help {
+				position: absolute;
+				left: 14px;
+				bottom: 84px;
+				margin: 0;
+				color: var(--faint);
+				font-size: 12px;
+				pointer-events: none;
+			}
+			/* The name of the part under the pointer. */
+			.hovertip {
+				position: fixed;
+				z-index: 5;
+				padding: 2px 8px;
+				border-radius: 6px;
+				background: rgba(0, 0, 0, 0.78);
+				font-size: 12px;
+				pointer-events: none;
+				white-space: nowrap;
+			}
+			.state {
+				position: absolute;
+				inset: 0;
+				display: grid;
+				place-items: center;
+				padding: 24px;
+				color: var(--muted);
+				text-align: center;
+			}
+			.state.error {
+				color: #ffb4ab;
+			}
+			/* The parts, beside the model: find one, pick one to comment on it, see which have comments. */
+			.parts {
+				display: grid;
+				grid-template-rows: auto minmax(0, 1fr);
+				max-height: 42%;
+				min-height: 0;
+				border-bottom: 1px solid var(--line);
+			}
+			.parts header {
+				display: flex;
+				align-items: center;
+				gap: 8px;
+				padding: 10px 12px 6px;
+			}
+			.parts header b {
+				font-size: 12px;
+				letter-spacing: 0.06em;
+				text-transform: uppercase;
+				color: var(--muted);
+			}
+			.parts input {
+				flex: 1;
+				min-width: 0;
+				height: 26px;
+				padding: 0 8px;
+				border: 0;
+				border-radius: 7px;
+				background: var(--bg);
+				box-shadow: inset 0 0 0 1px var(--line);
+				color: var(--text);
+				font: 12.5px -apple-system, system-ui, sans-serif;
+				outline: none;
+			}
+			.parts ul {
+				list-style: none;
+				margin: 0;
+				padding: 0 6px 8px;
+				overflow: auto;
+			}
+			.parts li {
+				display: flex;
+				align-items: center;
+				gap: 8px;
+				padding: 4px 6px;
+				border-radius: 7px;
+				font-size: 12.5px;
+				cursor: pointer;
+			}
+			.parts li:hover,
+			.parts li.over {
+				background: var(--raise);
+			}
+			.parts li.chosen {
+				background: color-mix(in srgb, var(--person-light) 18%, transparent);
+			}
+			.parts li span {
+				flex: 1;
+				min-width: 0;
+				overflow: hidden;
+				text-overflow: ellipsis;
+				white-space: nowrap;
+			}
+			.parts li small {
+				color: var(--faint);
+				white-space: nowrap;
+				overflow: hidden;
+				text-overflow: ellipsis;
+				max-width: 40%;
+			}
+			.parts li .tag {
+				min-width: 16px;
+				height: 16px;
+				padding: 0 4px;
+				border-radius: 8px;
+				background: var(--person);
+				color: #fff;
+				font: 600 10px/16px -apple-system, system-ui, sans-serif;
+				text-align: center;
+			}
+			.parts li .tag.claude {
+				background: var(--claude);
+			}
+			.parts li .tag.resolved {
+				background: var(--ok);
+			}
+			@media (max-width: 820px) {
+				.layout {
+					grid-template-columns: 1fr;
+					grid-template-rows: minmax(0, 1fr) minmax(140px, 36%);
+				}
+				.side {
+					border-left: 0;
+					border-top: 1px solid var(--line);
+				}
+				.meta,
+				.help,
+				.composer .keys {
+					display: none;
+				}
+			}
+		</style>
+	</head>
+	<body>
+		<header class="bar">
+			<span class="brand"><span class="mark" aria-hidden="true"></span>ContextPen</span>
+			<span class="file"></span>
+			<span class="spacer"></span>
+			<span class="meta"></span>
+		</header>
+		<div class="layout">
+			<main class="stage">
+				<div class="view"></div>
+				<div class="pins3d" aria-label="Marks on the model"></div>
+				<div class="tools">
+					<button class="fit" type="button" title="See the whole model (F)">Fit</button>
+					<button class="grid on" type="button" title="The floor grid (G)">Grid</button>
+				</div>
+				<p class="help">Drag to turn · right-drag to move · scroll to zoom · click a part to comment on it · draw on it (P)</p>
+				<div class="state">Loading the model…</div>
+			</main>
+			<aside class="side">
+				<section class="parts" aria-label="The model's parts">
+					<header><b>Parts</b><span class="count"></span><input type="search" placeholder="Find a part" aria-label="Find a part" /></header>
+					<ul></ul>
+				</section>
+				<header class="side-head">
+					<b>Marks</b>
+					<span class="count">0</span>
+					<div class="seg filter" role="group" aria-label="Which marks">
+						<button type="button" class="on" data-filter="all">All</button>
+						<button type="button" data-filter="open">Open</button>
+						<button type="button" data-filter="resolved">Resolved</button>
+					</div>
+				</header>
+				<div class="cards"></div>
+				<p class="empty-list">Click a part to comment on it, or draw on the model: your marks list here, with the view each was made from.</p>
+			</aside>
+		</div>
+		<div class="composer" role="dialog" aria-label="Comment for Claude" hidden>
+			<div class="what"><span class="what-words"></span><button class="close" type="button" aria-label="Cancel (Esc)" title="Cancel (Esc)">✕</button></div>
+			<form>
+				<input type="text" autocomplete="off" spellcheck="true" placeholder="What should change in this part?" aria-label="Comment" />
+				<button type="submit" class="add">Add</button>
+			</form>
+			<div class="actions">
+				<button type="button" class="frame-it">Frame it</button>
+				<span class="keys"><kbd>↵</kbd> add · <kbd>⌘↵</kbd> add and send · <kbd>Esc</kbd> cancel</span>
+			</div>
+		</div>
+		<script type="module" src="/model.js"></script>
+	</body>
+</html>

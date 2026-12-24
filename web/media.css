@@ -1,0 +1,406 @@
+/*
+ * What the media viewer and the 3D view share: the colours, the header, the panel of marks beside the picture,
+ * and the comment box.
+ */
+:root {
+	--bg: #131315;
+	--panel: #1c1c1e;
+	--raise: #262628;
+	--line: #323237;
+	--text: #eaeaec;
+	--muted: #99999e;
+	--faint: #89898e;
+	--person: #2563eb;
+	--person-light: #7d9cff;
+	--claude: #f52a65;
+	--ok: #3cc488;
+	--warn: #e0a43a;
+}
+* {
+	box-sizing: border-box;
+}
+html,
+body {
+	height: 100%;
+}
+button {
+	font: inherit;
+}
+[hidden] {
+	display: none !important;
+}
+.bar {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 0 14px 0 18px;
+	border-bottom: 1px solid var(--line);
+	background: var(--panel);
+	min-width: 0;
+}
+.brand {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	font-weight: 650;
+	flex: none;
+}
+.file {
+	font-weight: 550;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	min-width: 0;
+}
+.spacer {
+	flex: 1;
+}
+.meta {
+	color: var(--muted);
+	font-size: 13px;
+	white-space: nowrap;
+}
+.seg {
+	display: inline-flex;
+	padding: 3px;
+	border-radius: 9px;
+	background: var(--raise);
+	flex: none;
+}
+.seg button {
+	all: unset;
+	cursor: pointer;
+	padding: 3px 10px;
+	border-radius: 7px;
+	font-size: 12.5px;
+	color: var(--muted);
+}
+.seg button.on {
+	background: var(--panel);
+	color: var(--text);
+	box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+}
+.layout {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) 320px;
+	min-height: 0;
+}
+.side {
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+	border-left: 1px solid var(--line);
+	background: var(--panel);
+}
+.now {
+	padding: 10px 12px;
+	border-bottom: 1px solid var(--line);
+	display: grid;
+	gap: 4px;
+}
+.now h2,
+.side-head b {
+	margin: 0;
+	font-size: 12px;
+	font-weight: 600;
+	color: var(--muted);
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+}
+.now .row {
+	display: grid;
+	grid-template-columns: 76px minmax(0, 1fr);
+	gap: 8px;
+	font-size: 13px;
+}
+.now .row span {
+	color: var(--faint);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.now .row div {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.now .row.control {
+	grid-template-columns: 84px minmax(0, 1fr) 52px;
+	align-items: center;
+	cursor: default;
+}
+.now .row.control input[type="range"] {
+	width: 100%;
+	accent-color: var(--person-light);
+}
+.now .row.control input[type="color"] {
+	width: 44px;
+	height: 22px;
+	padding: 0;
+	border: 0;
+	background: none;
+}
+.now .row.control output {
+	color: var(--muted);
+	font-size: 12px;
+	font-variant-numeric: tabular-nums;
+	text-align: right;
+}
+.side-head {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 10px 12px 8px;
+}
+.side-head .count {
+	font-size: 12px;
+	color: var(--muted);
+	background: var(--raise);
+	border-radius: 99px;
+	padding: 0 8px;
+}
+.cards {
+	overflow: auto;
+	padding: 0 8px 10px;
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	min-height: 0;
+}
+.card {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr);
+	gap: 10px;
+	padding: 8px;
+	border-radius: 10px;
+	cursor: pointer;
+	border: 1px solid transparent;
+}
+.card:hover {
+	background: var(--raise);
+}
+.card.now {
+	background: var(--raise);
+	border-color: color-mix(in srgb, var(--person-light) 50%, transparent);
+}
+.card.claude.now {
+	border-color: color-mix(in srgb, var(--claude) 60%, transparent);
+}
+.thumb {
+	display: block;
+	width: 40px;
+	height: 56px;
+	border-radius: 5px;
+	background-color: #000;
+	background-repeat: no-repeat;
+	object-fit: cover;
+}
+.thumb.wide {
+	width: 72px;
+	height: 44px;
+}
+.card .acts {
+	display: flex;
+	gap: 2px;
+	margin-left: auto;
+	opacity: 0;
+	transition: opacity 120ms ease;
+}
+.card:hover .acts,
+.card:focus-within .acts {
+	opacity: 1;
+}
+.card .acts button {
+	all: unset;
+	padding: 1px 6px;
+	border-radius: 6px;
+	color: var(--muted);
+	font-size: 11.5px;
+	cursor: pointer;
+}
+.card .acts button:hover {
+	background: var(--raise);
+	color: var(--text);
+}
+.card .head {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	font-size: 12px;
+	color: var(--muted);
+	font-variant-numeric: tabular-nums;
+}
+.num {
+	width: 18px;
+	height: 18px;
+	flex: none;
+	border-radius: 50%;
+	background: var(--person);
+	color: #fff;
+	font: 600 11px/18px -apple-system, system-ui, sans-serif;
+	text-align: center;
+}
+.num.claude {
+	background: var(--claude);
+}
+.num.resolved {
+	background: var(--ok);
+}
+.card .note {
+	margin: 3px 0 0;
+	font-size: 13.5px;
+	line-height: 1.35;
+	overflow-wrap: anywhere;
+}
+.card .reading {
+	margin: 2px 0 0;
+	font-size: 12px;
+	color: var(--faint);
+	overflow-wrap: anywhere;
+}
+.card .status {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin-top: 5px;
+	font-size: 12px;
+	color: var(--muted);
+}
+.card .status.ok {
+	color: var(--ok);
+}
+.card .status.wait {
+	color: var(--warn);
+}
+.card .status button {
+	all: unset;
+	cursor: pointer;
+	margin-left: auto;
+	padding: 2px 9px;
+	border-radius: 7px;
+	background: var(--person);
+	color: #fff;
+	font-size: 12px;
+	font-weight: 600;
+}
+.empty-list {
+	margin: 4px 14px;
+	color: var(--faint);
+	font-size: 13px;
+}
+.composer {
+	position: fixed;
+	z-index: 30;
+	width: min(420px, calc(100vw - 24px));
+	padding: 10px;
+	border-radius: 12px;
+	background: var(--panel);
+	box-shadow: 0 0 0 1px var(--line), 0 18px 44px rgba(0, 0, 0, 0.55);
+}
+.composer[hidden] {
+	display: none;
+}
+.composer .what {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin: 0 2px 8px;
+	font-size: 12.5px;
+	color: var(--muted);
+	font-variant-numeric: tabular-nums;
+}
+.composer .what-words {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.composer .what b {
+	color: var(--text);
+	font-weight: 600;
+}
+.composer button {
+	all: unset;
+	box-sizing: border-box;
+	cursor: pointer;
+	border-radius: 8px;
+	font-size: 12.5px;
+}
+.composer .close {
+	width: 24px;
+	height: 24px;
+	display: grid;
+	place-items: center;
+	color: var(--muted);
+}
+.composer .close:hover {
+	background: var(--raise);
+	color: var(--text);
+}
+.composer form {
+	display: flex;
+	gap: 6px;
+}
+.composer input {
+	flex: 1;
+	min-width: 0;
+	height: 36px;
+	padding: 0 11px;
+	border: 0;
+	border-radius: 9px;
+	background: var(--bg);
+	box-shadow: inset 0 0 0 1px var(--line);
+	color: var(--text);
+	font: 14px -apple-system, system-ui, sans-serif;
+	outline: none;
+}
+.composer input:focus {
+	box-shadow: inset 0 0 0 1.5px var(--person-light);
+}
+.composer .add {
+	height: 36px;
+	padding: 0 14px;
+	background: var(--person);
+	color: #fff;
+	font-weight: 600;
+}
+.composer .add:hover {
+	filter: brightness(1.12);
+}
+.composer .actions {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	margin-top: 8px;
+}
+.composer .actions button {
+	padding: 4px 8px;
+	color: var(--muted);
+}
+.composer .actions button:hover,
+.composer .actions button.on {
+	background: var(--raise);
+	color: var(--text);
+}
+.composer .keys {
+	margin-left: auto;
+	color: var(--faint);
+	font-size: 11.5px;
+	white-space: nowrap;
+}
+.composer kbd {
+	font: 10.5px ui-monospace, SFMono-Regular, Menlo, monospace;
+	border: 1px solid var(--line);
+	border-radius: 4px;
+	padding: 0 3px;
+}
+/* Where the keyboard is: every control shows it, whatever its own look took away. */
+:is(button, input, select, textarea, [tabindex], [role="button"]):focus-visible {
+	outline: 2px solid var(--person-light) !important;
+	outline-offset: 2px;
+}
+/* The kit's dock floats at the bottom: the last card can scroll up clear of it. */
+.cards {
+	padding-bottom: 84px;
+}

@@ -1,0 +1,26 @@
+[
+	{
+		"font": "Excalifont",
+		"license": "OFL-1.1",
+		"notice": "Copyright (c) 2024 by Excalidraw. Excalifont is a trademark of Excalidraw. Designed by Your Own Font Foundry (Virgil) and Ján Filípek / DizajnDesign (Excalifont, modifications)."
+	},
+	{ "font": "Virgil", "license": "OFL-1.1", "notice": "Copyright (c) 2021 - Present, Ellinor Rapp, with Reserved Font Name Virgil." },
+	{ "font": "Nunito", "license": "OFL-1.1", "notice": "Copyright 2014 The Nunito Project Authors (https://github.com/googlefonts/nunito)" },
+	{ "font": "Lilita One", "license": "OFL-1.1", "notice": "Copyright (c) 2011 Juan Montoreano (juan@remolacha.biz), with Reserved Font Name Lilita." },
+	{
+		"font": "Assistant",
+		"license": "OFL-1.1",
+		"notice": "Copyright 2020 The Assistant Project Authors (https://github.com/hafontia/Assistant). Copyright 2010 The Source Sans Pro Authors (https://github.com/adobe-fonts/source-sans-pro), with Reserved Font Name 'Source'. Source is a trademark of Adobe Systems Incorporated in the United States and/or other countries."
+	},
+	{ "font": "Cascadia Code", "license": "OFL-1.1", "notice": "Copyright (c) 2019 - Present, Microsoft Corporation, with Reserved Font Name Cascadia Code." },
+	{
+		"font": "Liberation Sans",
+		"license": "OFL-1.1",
+		"notice": "Digitized data copyright (c) 2010 Google Corporation, with Reserved Font Arimo, Tinos and Cousine. Copyright (c) 2012 Red Hat, Inc., with Reserved Font Name Liberation."
+	},
+	{
+		"font": "Comic Shanns",
+		"license": "MIT",
+		"notice": "Copyright (c) 2018 Shannon Miwa; (c) 2023 Jesus Gonzalez; (c) 2023 Rodrigo Batista de Moraes; (c) 2024 Fini Jastrow; (c) 2024 Kyle Beechly."
+	}
+]

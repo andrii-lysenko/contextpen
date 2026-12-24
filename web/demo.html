@@ -1,0 +1,863 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Rhythmery Dance Studio</title>
+		<style>
+			:root {
+				--ink: #14213d;
+				--sea: #1f6f8b;
+				--sand: #f7f2ea;
+				--coral: #e76f51;
+				--text: #1f2933;
+				--muted: #5b6573;
+				--line: #e7e0d4;
+			}
+			* {
+				box-sizing: border-box;
+			}
+			body {
+				margin: 0;
+				background: #fffdf9;
+				color: var(--text);
+				font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+			}
+			h1,
+			h2,
+			h3 {
+				font-family: "Iowan Old Style", Palatino, Georgia, serif;
+				color: var(--ink);
+				line-height: 1.15;
+				margin: 0;
+			}
+			a {
+				color: inherit;
+			}
+			.wrap {
+				max-width: 1080px;
+				margin: 0 auto;
+				padding: 0 24px;
+			}
+			header.site {
+				position: sticky;
+				top: 0;
+				z-index: 5;
+				background: rgba(255, 253, 249, 0.92);
+				backdrop-filter: blur(8px);
+				border-bottom: 1px solid var(--line);
+			}
+			header.site .wrap {
+				display: flex;
+				align-items: center;
+				gap: 28px;
+				height: 68px;
+			}
+			.brand {
+				display: flex;
+				align-items: center;
+				gap: 10px;
+				font-weight: 650;
+				color: var(--ink);
+				text-decoration: none;
+				letter-spacing: 0.01em;
+			}
+			nav.links {
+				display: flex;
+				gap: 22px;
+				margin-left: auto;
+				font-size: 15px;
+			}
+			nav.links a {
+				text-decoration: none;
+				color: var(--muted);
+			}
+			nav.links a:hover {
+				color: var(--ink);
+			}
+			.btn-nav {
+				background: var(--ink);
+				color: #fff;
+				border: 0;
+				border-radius: 999px;
+				padding: 10px 18px;
+				font-family: inherit;
+				font-size: 14px;
+				font-weight: 600;
+				line-height: 1;
+				cursor: pointer;
+			}
+			.hero {
+				display: grid;
+				grid-template-columns: 1.1fr 1fr;
+				gap: 48px;
+				align-items: center;
+				padding-top: 64px;
+				padding-bottom: 56px;
+			}
+			.eyebrow {
+				text-transform: uppercase;
+				letter-spacing: 0.14em;
+				font-size: 12px;
+				color: var(--sea);
+				font-weight: 650;
+				margin: 0 0 14px;
+			}
+			.hero h1 {
+				font-size: clamp(38px, 5.2vw, 60px);
+				letter-spacing: -0.01em;
+			}
+			.hero p.lede {
+				font-size: 18px;
+				color: var(--muted);
+				margin: 18px 0 28px;
+				max-width: 30em;
+			}
+			.ctas {
+				display: flex;
+				align-items: center;
+				gap: 20px;
+				flex-wrap: wrap;
+			}
+			.btn-trial {
+				background: var(--coral);
+				color: #fff;
+				border: 0;
+				border-radius: 3px;
+				padding: 15px 22px;
+				font-family: inherit;
+				font-size: 13px;
+				font-weight: 700;
+				line-height: 1;
+				text-transform: uppercase;
+				letter-spacing: 0.08em;
+				cursor: pointer;
+			}
+			.ctas a {
+				font-weight: 600;
+				color: var(--sea);
+				text-decoration: none;
+			}
+			.stats {
+				display: flex;
+				gap: 28px;
+				margin-top: 36px;
+				padding-top: 22px;
+				border-top: 1px solid var(--line);
+				font-size: 14px;
+				color: var(--muted);
+				flex-wrap: wrap;
+			}
+			.stats b {
+				display: block;
+				font-size: 22px;
+				color: var(--ink);
+				font-family: "Iowan Old Style", Palatino, Georgia, serif;
+			}
+			.art {
+				border-radius: 28px;
+				overflow: hidden;
+				box-shadow: 0 24px 60px rgba(20, 33, 61, 0.18);
+			}
+			.art svg {
+				display: block;
+				width: 100%;
+				height: auto;
+			}
+			section.band {
+				padding: 64px 0;
+			}
+			section.band.sand {
+				background: var(--sand);
+			}
+			.head {
+				display: flex;
+				align-items: end;
+				justify-content: space-between;
+				gap: 24px;
+				margin-bottom: 28px;
+			}
+			.head h2 {
+				font-size: 36px;
+			}
+			.head p {
+				color: var(--muted);
+				margin: 0;
+				max-width: 26em;
+			}
+			.cards {
+				display: grid;
+				grid-template-columns: repeat(4, 1fr);
+				gap: 18px;
+			}
+			.card {
+				background: #fff;
+				border: 1px solid var(--line);
+				border-radius: 18px;
+				padding: 22px;
+			}
+			.card .tag {
+				display: inline-block;
+				font-size: 12px;
+				font-weight: 650;
+				color: var(--sea);
+				background: #e3f1f5;
+				border-radius: 999px;
+				padding: 3px 10px;
+			}
+			.card h3 {
+				font-size: 22px;
+				margin: 14px 0 6px;
+			}
+			.card .when {
+				font-size: 14px;
+				color: var(--ink);
+				font-weight: 600;
+			}
+			.card p {
+				font-size: 14.5px;
+				color: var(--muted);
+				margin: 8px 0 0;
+			}
+			.filters {
+				display: flex;
+				gap: 8px;
+				flex-wrap: wrap;
+				margin: -6px 0 22px;
+			}
+			.chip {
+				--tone: var(--ink);
+				border: 1.5px solid var(--line);
+				background: #fff;
+				color: var(--text);
+				border-radius: 999px;
+				padding: 7px 14px;
+				font-family: inherit;
+				font-size: 14px;
+				font-weight: 600;
+				cursor: pointer;
+				display: inline-flex;
+				align-items: center;
+				gap: 8px;
+			}
+			.chip::before {
+				content: "";
+				width: 9px;
+				height: 9px;
+				border-radius: 50%;
+				background: var(--tone);
+			}
+			.chip.all::before {
+				display: none;
+			}
+			.chip[aria-pressed="true"] {
+				border-color: var(--tone);
+				background: var(--tint, #f3f1ec);
+			}
+			.week {
+				display: grid;
+				grid-template-columns: repeat(6, minmax(150px, 1fr));
+				gap: 12px;
+				overflow-x: auto;
+				padding-bottom: 6px;
+				scroll-snap-type: x mandatory;
+			}
+			.day {
+				display: flex;
+				flex-direction: column;
+				gap: 10px;
+				scroll-snap-align: start;
+				min-height: 250px;
+				padding: 10px;
+				border-radius: 18px;
+				background: #fbf8f2;
+				border: 1px solid var(--line);
+			}
+			.day.today {
+				background: #fff;
+				border: 2px solid var(--ink);
+			}
+			.day h3 {
+				display: flex;
+				align-items: baseline;
+				justify-content: space-between;
+				font-size: 18px;
+			}
+			.day h3 small {
+				font: 650 11px/1 -apple-system, system-ui, sans-serif;
+				text-transform: uppercase;
+				letter-spacing: 0.08em;
+				color: #fff;
+				background: var(--ink);
+				border-radius: 999px;
+				padding: 4px 8px;
+				visibility: hidden;
+			}
+			.day.today h3 small {
+				visibility: visible;
+			}
+			.day .rest {
+				margin: auto 0;
+				font-size: 13.5px;
+				color: var(--muted);
+				text-align: center;
+			}
+			.slot {
+				--tone: var(--muted);
+				--tint: #f1efea;
+				background: #fff;
+				border: 1px solid var(--line);
+				border-left: 4px solid var(--tone);
+				border-radius: 12px;
+				padding: 10px 11px 11px;
+				display: flex;
+				flex-direction: column;
+				gap: 4px;
+				transition: opacity 0.2s ease, transform 0.2s ease;
+			}
+			.slot.dim {
+				opacity: 0.28;
+				transform: scale(0.98);
+			}
+			.slot time {
+				white-space: nowrap;
+				font-family: "Iowan Old Style", Palatino, Georgia, serif;
+				font-size: 20px;
+				font-weight: 700;
+				color: var(--ink);
+				line-height: 1.1;
+			}
+			.slot time small {
+				font-family: -apple-system, system-ui, sans-serif;
+				font-size: 12px;
+				font-weight: 500;
+				color: var(--muted);
+				margin-left: 6px;
+			}
+			.slot h4 {
+				margin: 0;
+				font-size: 15px;
+				color: var(--tone);
+			}
+			.slot .who {
+				display: flex;
+				align-items: center;
+				gap: 7px;
+				margin: 2px 0 0;
+				font-size: 13px;
+				color: var(--text);
+			}
+			.slot .who span {
+				width: 22px;
+				height: 22px;
+				border-radius: 50%;
+				display: grid;
+				place-items: center;
+				background: var(--tint);
+				color: var(--tone);
+				font-size: 10px;
+				font-weight: 700;
+			}
+			.slot .meta {
+				margin: 0;
+				font-size: 12.5px;
+				color: var(--muted);
+			}
+			.slot .meta.low {
+				color: #b4441f;
+				font-weight: 600;
+			}
+			.slot button {
+				margin-top: 6px;
+				border: 1.5px solid var(--tone);
+				background: #fff;
+				color: var(--tone);
+				border-radius: 999px;
+				padding: 6px 0;
+				font-family: inherit;
+				font-size: 13px;
+				font-weight: 650;
+				cursor: pointer;
+			}
+			.slot button:hover {
+				background: var(--tint);
+			}
+			.hiphop {
+				--tone: #d4572f;
+				--tint: #fdece6;
+			}
+			.contemporary {
+				--tone: #1f6f8b;
+				--tint: #e3f1f5;
+			}
+			.ballet {
+				--tone: #6d5bc4;
+				--tint: #eeebfb;
+			}
+			.adults {
+				--tone: #b07c12;
+				--tint: #fbf1dc;
+			}
+			.open {
+				--tone: #5b6573;
+				--tint: #eef0f2;
+			}
+			.prices {
+				display: grid;
+				grid-template-columns: repeat(3, 1fr);
+				gap: 18px;
+			}
+			.price {
+				background: #fff;
+				border: 1px solid var(--line);
+				border-radius: 20px;
+				padding: 26px;
+				position: relative;
+			}
+			.price.popular {
+				border: 2px solid var(--sea);
+			}
+			.price .badge {
+				position: absolute;
+				top: -12px;
+				left: 26px;
+				background: var(--sea);
+				color: #fff;
+				font-size: 12px;
+				font-weight: 650;
+				border-radius: 999px;
+				padding: 3px 12px;
+			}
+			.price h3 {
+				font-size: 20px;
+			}
+			.price .amount {
+				font-size: 34px;
+				font-weight: 700;
+				color: var(--ink);
+				margin: 10px 0 2px;
+				font-family: "Iowan Old Style", Palatino, Georgia, serif;
+			}
+			.price ul {
+				padding: 0;
+				margin: 16px 0 22px;
+				list-style: none;
+				font-size: 14.5px;
+				color: var(--muted);
+			}
+			.price li {
+				padding: 5px 0;
+			}
+			.price li::before {
+				content: "✓ ";
+				color: var(--sea);
+				font-weight: 700;
+			}
+			.price button {
+				width: 100%;
+				border-radius: 999px;
+				border: 1.5px solid var(--ink);
+				background: #fff;
+				color: var(--ink);
+				padding: 11px;
+				font-family: inherit;
+				font-size: 14px;
+				font-weight: 600;
+				line-height: 1;
+				cursor: pointer;
+			}
+			.price.popular button {
+				background: var(--ink);
+				color: #fff;
+			}
+			blockquote {
+				margin: 0;
+				font-family: "Iowan Old Style", Palatino, Georgia, serif;
+				font-size: 28px;
+				line-height: 1.35;
+				color: var(--ink);
+				max-width: 30em;
+			}
+			blockquote footer {
+				font-family: -apple-system, system-ui, sans-serif;
+				font-size: 15px;
+				color: var(--muted);
+				margin-top: 14px;
+			}
+			.visit {
+				display: grid;
+				grid-template-columns: 1fr 1.2fr;
+				gap: 36px;
+				align-items: center;
+			}
+			.visit dl {
+				display: grid;
+				grid-template-columns: 90px 1fr;
+				gap: 10px 16px;
+				margin: 20px 0 0;
+			}
+			.visit dt {
+				color: var(--muted);
+				font-size: 14px;
+			}
+			.visit dd {
+				margin: 0;
+				font-weight: 550;
+			}
+			.map {
+				position: relative;
+				border-radius: 20px;
+				overflow: hidden;
+				border: 1px solid var(--line);
+				background: #e9e4da;
+			}
+			.map svg {
+				display: block;
+				width: 100%;
+				height: auto;
+			}
+			.map figcaption {
+				position: absolute;
+				left: 14px;
+				top: 14px;
+				background: rgba(255, 253, 249, 0.92);
+				backdrop-filter: blur(6px);
+				border-radius: 999px;
+				padding: 6px 12px;
+				font-size: 12.5px;
+				color: var(--muted);
+				box-shadow: 0 4px 14px rgba(20, 33, 61, 0.12);
+				pointer-events: none;
+			}
+			footer.site {
+				padding: 34px 0 120px;
+				font-size: 13px;
+				color: #c9c9c9;
+			}
+			@media (max-width: 900px) {
+				.hero,
+				.visit {
+					grid-template-columns: 1fr;
+				}
+				.cards {
+					grid-template-columns: repeat(2, 1fr);
+				}
+				.prices {
+					grid-template-columns: 1fr;
+				}
+				nav.links {
+					display: none;
+				}
+				.btn-nav {
+					margin-left: auto;
+				}
+			}
+		</style>
+	</head>
+	<body>
+		<header class="site">
+			<div class="wrap">
+				<a class="brand" href="#top">
+					<svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true">
+						<circle cx="15" cy="15" r="14" fill="#14213d" />
+						<path d="M6 17c3-3 6 3 9 0s6 3 9 0" fill="none" stroke="#e76f51" stroke-width="2.4" stroke-linecap="round" />
+						<path d="M6 21.5c3-3 6 3 9 0s6 3 9 0" fill="none" stroke="#7fc1d3" stroke-width="2" stroke-linecap="round" />
+					</svg>
+					Rhythmery
+				</a>
+				<nav class="links" aria-label="Main">
+					<a href="#classes">Classes</a>
+					<a href="#schedule">Schedule</a>
+					<a href="#pricing">Pricing</a>
+					<a href="#visit">Visit</a>
+				</nav>
+				<button class="btn-nav" type="button">Book a class</button>
+			</div>
+		</header>
+
+		<main id="top">
+			<div class="wrap hero">
+				<div>
+					<p class="eyebrow">Dance studio · Since 2014</p>
+					<h1>Find your rhythm by the water.</h1>
+					<p class="lede">
+						Hip hop, contemporary and ballet for every age, two minutes from the boardwalk. Your first class
+						is on us.
+					</p>
+					<div class="ctas">
+						<button class="btn-trial" type="button">Book a free trial</button>
+						<a href="#schedule">See the schedule →</a>
+					</div>
+					<div class="stats" data-ink-name="Studio numbers">
+						<span><b>1,500+</b> dancers</span>
+						<span><b>18</b> teachers</span>
+						<span><b>4.9 ★</b> from 320 reviews</span>
+					</div>
+				</div>
+				<figure class="art" style="margin: 0">
+					<svg viewBox="0 0 560 460" role="img" aria-label="Two dancers by the water at sunset">
+						<title>Two dancers by the water at sunset</title>
+						<defs>
+							<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+								<stop offset="0" stop-color="#ffd6a5" />
+								<stop offset="0.55" stop-color="#f4a383" />
+								<stop offset="1" stop-color="#e76f51" />
+							</linearGradient>
+							<linearGradient id="sea" x1="0" y1="0" x2="0" y2="1">
+								<stop offset="0" stop-color="#1f6f8b" />
+								<stop offset="1" stop-color="#14213d" />
+							</linearGradient>
+						</defs>
+						<rect width="560" height="460" fill="url(#sky)" />
+						<circle cx="390" cy="250" r="92" fill="#fff1d6" opacity="0.9" />
+						<path d="M0 300 C120 280 220 320 330 296 S500 280 560 296 V460 H0 Z" fill="url(#sea)" />
+						<path d="M30 340 q40 -12 80 0 t80 0" fill="none" stroke="#7fc1d3" stroke-width="3" stroke-linecap="round" opacity="0.7" />
+						<path d="M300 372 q40 -12 80 0 t80 0" fill="none" stroke="#7fc1d3" stroke-width="3" stroke-linecap="round" opacity="0.6" />
+						<path d="M140 410 q40 -12 80 0 t80 0" fill="none" stroke="#7fc1d3" stroke-width="3" stroke-linecap="round" opacity="0.5" />
+						<g fill="#14213d">
+							<circle cx="196" cy="150" r="15" />
+							<path d="M196 168 C 186 200 182 226 190 262 L 176 304 L 188 306 L 206 266 C 214 236 214 206 206 172 Z" />
+							<path d="M200 182 C 226 168 252 150 272 126 L 278 132 C 262 158 234 184 206 198 Z" />
+							<path d="M194 184 C 172 196 150 214 136 236 L 128 230 C 140 204 166 184 190 172 Z" />
+							<path d="M194 258 C 214 274 236 286 262 292 L 260 302 C 230 298 206 288 186 272 Z" />
+						</g>
+						<g fill="#14213d">
+							<circle cx="322" cy="176" r="13" />
+							<path d="M322 192 C 314 220 312 246 318 274 L 306 306 L 318 308 L 334 276 C 340 250 340 222 332 194 Z" />
+							<path d="M326 204 C 344 220 358 238 366 260 L 358 264 C 348 244 334 228 320 216 Z" />
+							<path d="M318 204 C 300 190 286 172 278 150 L 286 146 C 296 166 310 182 326 194 Z" />
+						</g>
+					</svg>
+				</figure>
+			</div>
+
+			<section class="band sand" id="classes">
+				<div class="wrap">
+					<div class="head">
+						<h2>Classes for every age</h2>
+						<p>Small groups, real teachers, and a studio floor that forgives everything.</p>
+					</div>
+					<div class="cards">
+						<article class="card">
+							<span class="tag">Ages 8–16</span>
+							<h3>Hip hop</h3>
+							<div class="when">Tue &amp; Thu, 5:00 pm</div>
+							<p>Grooves, footwork and freestyle. Big energy, no experience needed.</p>
+						</article>
+						<article class="card">
+							<span class="tag">Ages 12+</span>
+							<h3>Comtemporary</h3>
+							<div class="when">Mon &amp; Wed, 6:30 pm</div>
+							<p>Floor work, release and storytelling through movement.</p>
+						</article>
+						<article class="card">
+							<span class="tag">Ages 4–7</span>
+							<h3>Ballet basics</h3>
+							<div class="when">Sat, 10:00 am</div>
+							<p>Posture, musicality and a great deal of twirling.</p>
+						</article>
+						<article class="card">
+							<span class="tag">Adults</span>
+							<h3>Adult beginners</h3>
+							<div class="when">Fri, 7:30 pm</div>
+							<p>Never danced before? Perfect. Leave the nerves at the door.</p>
+						</article>
+					</div>
+				</div>
+			</section>
+
+			<section class="band" id="schedule">
+				<div class="wrap">
+					<div class="head">
+						<h2>This week</h2>
+						<p>Pick a class and save your spot. Your first one is free, and we're closed Sundays.</p>
+					</div>
+					<div class="filters" role="group" aria-label="Show classes">
+						<button class="chip all" type="button" data-filter="all" aria-pressed="true">All classes</button>
+						<button class="chip hiphop" type="button" data-filter="hiphop" aria-pressed="false">Hip hop</button>
+						<button class="chip contemporary" type="button" data-filter="contemporary" aria-pressed="false">Contemporary</button>
+						<button class="chip ballet" type="button" data-filter="ballet" aria-pressed="false">Ballet basics</button>
+						<button class="chip adults" type="button" data-filter="adults" aria-pressed="false">Adult beginners</button>
+						<button class="chip open" type="button" data-filter="open" aria-pressed="false">Open studio</button>
+					</div>
+					<div class="week" data-ink-name="This week's classes">
+						<div class="day" data-day="1">
+							<h3>Mon <small>Today</small></h3>
+							<article class="slot contemporary" data-class="contemporary">
+								<time>6:30 pm<small>75 min</small></time>
+								<h4>Contemporary</h4>
+								<p class="who"><span>MC</span>Maya Chen</p>
+								<p class="meta">Ages 12+ · 4 spots left</p>
+								<button type="button">Book</button>
+							</article>
+						</div>
+						<div class="day" data-day="2">
+							<h3>Tue <small>Today</small></h3>
+							<article class="slot hiphop" data-class="hiphop">
+								<time>5:00 pm<small>60 min</small></time>
+								<h4>Hip hop</h4>
+								<p class="who"><span>JR</span>Jordan Reyes</p>
+								<p class="meta low">Ages 8–16 · 2 spots left</p>
+								<button type="button">Book</button>
+							</article>
+						</div>
+						<div class="day" data-day="3">
+							<h3>Wed <small>Today</small></h3>
+							<article class="slot open" data-class="open">
+								<time>4:00 pm<small>2 h</small></time>
+								<h4>Open studio</h4>
+								<p class="meta">Practice on your own · Unlimited members</p>
+							</article>
+							<article class="slot contemporary" data-class="contemporary">
+								<time>6:30 pm<small>75 min</small></time>
+								<h4>Contemporary</h4>
+								<p class="who"><span>MC</span>Maya Chen</p>
+								<p class="meta low">Full</p>
+								<button type="button">Join waitlist</button>
+							</article>
+						</div>
+						<div class="day" data-day="4">
+							<h3>Thu <small>Today</small></h3>
+							<article class="slot hiphop" data-class="hiphop">
+								<time>5:00 pm<small>60 min</small></time>
+								<h4>Hip hop</h4>
+								<p class="who"><span>JR</span>Jordan Reyes</p>
+								<p class="meta">Ages 8–16 · 6 spots left</p>
+								<button type="button">Book</button>
+							</article>
+						</div>
+						<div class="day" data-day="5">
+							<h3>Fri <small>Today</small></h3>
+							<article class="slot adults" data-class="adults">
+								<time>7:30 pm<small>60 min</small></time>
+								<h4>Adult beginners</h4>
+								<p class="who"><span>SO</span>Sam Okafor</p>
+								<p class="meta">18+ · 8 spots left</p>
+								<button type="button">Book</button>
+							</article>
+						</div>
+						<div class="day" data-day="6">
+							<h3>Sat <small>Today</small></h3>
+							<article class="slot ballet" data-class="ballet">
+								<time>10:00 am<small>45 min</small></time>
+								<h4>Ballet basics</h4>
+								<p class="who"><span>EP</span>Elena Petrova</p>
+								<p class="meta">Ages 4–7 · 3 spots left</p>
+								<button type="button">Book</button>
+							</article>
+							<article class="slot open" data-class="open">
+								<time>12:00 pm<small>2 h</small></time>
+								<h4>Open studio</h4>
+								<p class="meta">Practice on your own · Unlimited members</p>
+							</article>
+						</div>
+					</div>
+				</div>
+			</section>
+
+			<section class="band sand" id="pricing">
+				<div class="wrap">
+					<div class="head">
+						<h2>Simple pricing</h2>
+						<p>No sign-up fees. Pause or cancel any time.</p>
+					</div>
+					<div class="prices">
+						<article class="price">
+							<h3>Drop-in</h3>
+							<div class="amount">$25/class</div>
+							<ul>
+								<li>Any class, any day</li>
+								<li>No commitment</li>
+							</ul>
+							<button type="button">Book a class</button>
+						</article>
+						<article class="price popular">
+							<span class="badge">Most popular</span>
+							<h3>Regular</h3>
+							<div class="amount">$89.00/month</div>
+							<ul>
+								<li>Two classes a week</li>
+								<li>Free recital costume</li>
+								<li>Bring a friend once a month</li>
+							</ul>
+							<button type="button">Start Regular</button>
+						</article>
+						<article class="price">
+							<h3>Unlimited</h3>
+							<div class="amount">$129/mo</div>
+							<ul>
+								<li>Every class, every week</li>
+								<li>Open studio time</li>
+							</ul>
+							<button type="button">Go Unlimited</button>
+						</article>
+					</div>
+				</div>
+			</section>
+
+			<section class="band">
+				<div class="wrap">
+					<blockquote>
+						“My daughter walked in shy and walked out doing a backflip. Well, almost.”
+						<footer>Priya S., parent of a Hip hop regular</footer>
+					</blockquote>
+				</div>
+			</section>
+
+			<section class="band sand" id="visit">
+				<div class="wrap visit">
+					<div>
+						<h2>Come say hi</h2>
+						<dl>
+							<dt>Address</dt>
+							<dd>12 Lantern Lane</dd>
+							<dt>Phone</dt>
+							<dd><a href="tel:555-0142">555-0142</a></dd>
+							<dt>Email</dt>
+							<dd><a href="mailto:hello@example.com">hello@example.com</a></dd>
+							<dt>Hours</dt>
+							<dd>Mon–Fri 3–9 pm · Sat 9 am–2 pm</dd>
+						</dl>
+					</div>
+					<figure class="map" style="margin: 0">
+						<figcaption>Lantern Lane, by the boardwalk</figcaption>
+						<svg viewBox="0 0 520 300" role="img" aria-label="Map of the studio on Lantern Lane" data-ink-name="Map of the studio">
+							<title>Map of the studio on Lantern Lane</title>
+							<rect width="520" height="300" fill="#eef3ef" />
+							<path d="M0 230 C 120 210 260 250 520 214 V300 H0 Z" fill="#cfe6ee" />
+							<g stroke="#ffffff" stroke-width="14" stroke-linecap="round">
+								<path d="M40 40 L 480 70" />
+								<path d="M30 130 L 490 150" />
+								<path d="M140 10 L 120 220" />
+								<path d="M330 20 L 350 210" />
+							</g>
+							<circle cx="236" cy="140" r="16" fill="#e76f51" />
+							<circle cx="236" cy="140" r="6" fill="#fff" />
+						</svg>
+					</figure>
+				</div>
+			</section>
+		</main>
+
+		<footer class="site">
+			<div class="wrap">© 2026 Rhythmery Dance Studio · A made-up studio for the ContextPen demo</div>
+		</footer>
+
+		<script>
+			// The week: today's column stands out, and the chips show one kind of class at a time.
+			(() => {
+				document.querySelector(`.day[data-day="${new Date().getDay()}"]`)?.classList.add("today");
+				const chips = document.querySelectorAll(".chip");
+				for (const chip of chips) {
+					chip.addEventListener("click", () => {
+						for (const other of chips) other.setAttribute("aria-pressed", String(other === chip));
+						const wanted = chip.dataset.filter;
+						for (const slot of document.querySelectorAll(".slot")) {
+							slot.classList.toggle("dim", wanted !== "all" && slot.dataset.class !== wanted);
+						}
+					});
+				}
+			})();
+		</script>
+	</body>
+</html>

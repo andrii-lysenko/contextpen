@@ -1,0 +1,21 @@
+{
+	"name": "contextpen",
+	"displayName": "ContextPen",
+	"version": "0.3.0",
+	"description": "Circle, underline and write on pages, videos and a shared canvas: your marks reach Claude as words, and Claude draws back.",
+	"author": {
+		"name": "Andrii Lysenko",
+		"url": "https://olai.one"
+	},
+	"license": "MIT",
+	"keywords": [
+		"annotation",
+		"markup",
+		"whiteboard",
+		"canvas",
+		"excalidraw",
+		"video",
+		"review"
+	],
+	"types": "./types/index.d.ts"
+}

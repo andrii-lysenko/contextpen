@@ -1,0 +1,23 @@
+{
+	"name": "contextpen",
+	"version": "0.3.0",
+	"private": true,
+	"description": "Mark up pages and media for Claude, and watch Claude draw back.",
+	"license": "MIT",
+	"author": "Andrii Lysenko (https://olai.one)",
+	"type": "module",
+	"bin": {
+		"contextpen": "cli/contextpen.mjs"
+	},
+	"scripts": {
+		"start": "node hub/server.mjs",
+		"test": "node --test test/*.test.mjs",
+		"test:plugin": "claude plugin test ."
+	},
+	"engines": {
+		"node": ">=20"
+	},
+	"devDependencies": {
+		"playwright-core": "^1.64.0"
+	}
+}

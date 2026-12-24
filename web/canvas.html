@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+		<title>ContextPen canvas</title>
+		<link rel="stylesheet" href="/vendor/excalidraw/excalidraw.css" />
+		<script>
+			window.EXCALIDRAW_ASSET_PATH = "/vendor/excalidraw/";
+			// When the canvas's code doesn't come, the page says so rather than "Opening…" for ever. With the hub
+			// away (stopped while the page loaded), it loads again once the hub answers; with the hub there, a
+			// reload is the person's to make, so a file that's missing doesn't reload the page over and over.
+			window.contextpenUnloaded = async () => {
+				const loading = document.querySelector(".loading");
+				const answers = () => fetch("/favicon.svg", { cache: "no-store" }).then((response) => response.ok, () => false);
+				if (await answers()) {
+					loading.textContent = "The canvas's code didn't load. Reload the page to try again.";
+					return;
+				}
+				loading.textContent = "Can't reach the ContextPen hub. The canvas opens as soon as it's back.";
+				const again = async () => ((await answers()) ? location.reload() : setTimeout(again, 2000));
+				setTimeout(again, 2000);
+			};
+		</script>
+		<style>
+			:root {
+				--person: #2563eb;
+				--claude: #f52a65;
+				--ink-bg: #ffffff;
+				--ink-fg: #1d1d1f;
+				--ink-muted: #6d6d72;
+				--ink-line: #e3e3e5;
+				--ink-panel: #ffffff;
+			}
+			@media (prefers-color-scheme: dark) {
+				:root:not([data-theme="light"]) {
+					--ink-bg: #121212;
+					--ink-fg: #eaeaec;
+					--ink-muted: #a1a1a6;
+					--ink-line: #38383d;
+					--ink-panel: #232329;
+				}
+			}
+			:root[data-theme="dark"] {
+				--ink-bg: #121212;
+				--ink-fg: #eaeaec;
+				--ink-muted: #a1a1a6;
+				--ink-line: #38383d;
+				--ink-panel: #232329;
+			}
+			html,
+			body,
+			#app {
+				margin: 0;
+				height: 100%;
+			}
+			body {
+				background: var(--ink-bg);
+				overscroll-behavior: none;
+				font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+			}
+			.loading {
+				position: fixed;
+				inset: 0;
+				display: flex;
+				flex-direction: column;
+				align-items: center;
+				justify-content: center;
+				gap: 14px;
+				padding: 0 16px;
+				color: var(--ink-muted);
+				text-align: center;
+			}
+			/* Why the canvas didn't open, a file's whole path at times: it wraps anywhere rather than run off a phone. */
+			.loading p {
+				max-width: 560px;
+				margin: 0;
+				overflow-wrap: anywhere;
+			}
+			.loading button {
+				all: unset;
+				padding: 8px 14px;
+				border-radius: 8px;
+				background: var(--person);
+				color: #fff;
+				font: 600 13px/1 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+				cursor: pointer;
+			}
+			.loading button:hover {
+				background: #1d4fd7;
+			}
+			.loading button:focus-visible {
+				outline: 2px solid var(--person);
+				outline-offset: 2px;
+			}
+			/* ContextPen's corner: Claude, and Send. */
+			.contextpen-bar {
+				position: relative;
+				display: flex;
+				flex-shrink: 0;
+				align-items: center;
+				gap: 6px;
+				font: 500 13px/1 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+			}
+			.contextpen-claude {
+				display: flex;
+				align-items: center;
+				gap: 6px;
+				height: 36px;
+				padding: 0 10px;
+				border-radius: 8px;
+				color: var(--ink-muted);
+				white-space: nowrap;
+			}
+			.contextpen-claude .dot {
+				width: 7px;
+				height: 7px;
+				border-radius: 50%;
+				background: #c5c5ca;
+			}
+			.contextpen-claude.hub .dot {
+				background: #e0a43a;
+			}
+			.contextpen-claude.live .dot {
+				background: #22a06b;
+			}
+			.contextpen-claude .mark {
+				display: grid;
+				--cp-point: var(--ink-fg);
+			}
+			.contextpen-send {
+				all: unset;
+				box-sizing: border-box;
+				display: flex;
+				align-items: center;
+				gap: 6px;
+				height: 36px;
+				padding: 0 14px 0 11px;
+				border-radius: 8px;
+				background: var(--person);
+				color: #fff;
+				font: 600 13px/1 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+				cursor: pointer;
+				white-space: nowrap;
+			}
+			.contextpen-send:hover {
+				background: #1d4fd7;
+			}
+			.contextpen-send.quiet {
+				background: transparent;
+				color: var(--ink-fg);
+				box-shadow: inset 0 0 0 1px var(--ink-line);
+			}
+			.contextpen-send.quiet:hover {
+				background: rgba(127, 127, 127, 0.08);
+			}
+			.contextpen-send .icon {
+				display: grid;
+			}
+			/* Sending: dimmed, as narrow or on a phone its "Sending…" is hidden with its other words. */
+			.contextpen-send:disabled {
+				opacity: 0.6;
+				cursor: default;
+			}
+			.contextpen-send .count {
+				min-width: 18px;
+				height: 18px;
+				padding: 0 5px;
+				border-radius: 999px;
+				background: rgba(255, 255, 255, 0.25);
+				font-size: 11px;
+				line-height: 18px;
+				text-align: center;
+			}
+			/* Narrower, the bar keeps its icons: the words are in the tooltips and the buttons' names. */
+			@media (max-width: 1100px) {
+				.contextpen-bar .label,
+				.contextpen-send .count {
+					display: none;
+				}
+				.contextpen-claude {
+					padding: 0 6px;
+				}
+				.contextpen-send {
+					justify-content: center;
+					width: 36px;
+					padding: 0;
+				}
+			}
+			/* Excalidraw's phone layout has no room in its tool row: Send floats at the bottom right, above its footer. */
+			.contextpen-bar.mobile {
+				position: fixed;
+				right: 12px;
+				bottom: 76px;
+				z-index: 4;
+				gap: 2px;
+				padding: 3px;
+				border-radius: 12px;
+				background: var(--ink-panel);
+				box-shadow: 0 6px 20px rgba(0, 0, 0, 0.14), 0 0 0 1px var(--ink-line);
+			}
+			.contextpen-bar.mobile .label,
+			.contextpen-bar.mobile .count {
+				display: none;
+			}
+			.contextpen-bar.mobile .contextpen-claude {
+				height: 40px;
+				padding: 0 8px;
+			}
+			.contextpen-bar.mobile .contextpen-send {
+				justify-content: center;
+				width: 40px;
+				height: 40px;
+				padding: 0;
+			}
+			.contextpen-pop {
+				position: absolute;
+				top: 44px;
+				right: 0;
+				z-index: 10;
+				width: min(300px, calc(100vw - 32px));
+				padding: 12px;
+				border-radius: 12px;
+				background: var(--ink-panel);
+				color: var(--ink-fg);
+				box-shadow: 0 12px 34px rgba(0, 0, 0, 0.18), 0 0 0 1px var(--ink-line);
+			}
+			.contextpen-pop p {
+				margin: 0 0 8px;
+				color: var(--ink-muted);
+				font-weight: 400;
+				line-height: 1.4;
+			}
+			.contextpen-pop textarea {
+				box-sizing: border-box;
+				width: 100%;
+				min-height: 72px;
+				padding: 8px 10px;
+				border: 1px solid var(--ink-line);
+				border-radius: 8px;
+				background: transparent;
+				color: inherit;
+				font: 13px/1.4 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+				resize: vertical;
+				outline: none;
+			}
+			.contextpen-pop textarea:focus {
+				border-color: var(--person);
+			}
+			.contextpen-pop .row {
+				display: flex;
+				justify-content: flex-end;
+				gap: 8px;
+				margin-top: 10px;
+			}
+			.contextpen-pop .row button {
+				all: unset;
+				padding: 7px 12px;
+				border-radius: 8px;
+				cursor: pointer;
+				font-weight: 600;
+			}
+			.contextpen-bar.mobile .contextpen-pop {
+				top: auto;
+				bottom: 54px;
+			}
+			.contextpen-pop .row .go {
+				background: var(--person);
+				color: #fff;
+			}
+			.contextpen-pop .row .go:disabled {
+				opacity: 0.45;
+				cursor: default;
+			}
+			.contextpen-pop .row .cancel {
+				color: var(--ink-muted);
+			}
+			/* Send and the popover's buttons, reached by the keyboard: their reset styles drop the browser's ring. */
+			.contextpen-send:focus-visible,
+			.contextpen-pop .row button:focus-visible {
+				outline: 2px solid var(--person);
+				outline-offset: 2px;
+			}
+			/* Claude's pencil, over the canvas while it draws. */
+			.contextpen-pencil {
+				position: fixed;
+				inset: 0;
+				z-index: 5;
+				width: 100%;
+				height: 100%;
+				pointer-events: none;
+				overflow: visible;
+			}
+			.contextpen-toast {
+				position: fixed;
+				left: 50%;
+				bottom: 72px;
+				z-index: 6;
+				max-width: min(520px, 80vw);
+				padding: 9px 14px;
+				border-radius: 12px;
+				background: #1d1d1f;
+				color: #fff;
+				font: 13px/1.4 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+				opacity: 0;
+				transform: translate(-50%, 6px);
+				transition:
+					opacity 0.2s ease,
+					transform 0.2s ease;
+				pointer-events: none;
+			}
+			.contextpen-toast.on {
+				opacity: 1;
+				transform: translate(-50%, 0);
+			}
+			/* Above the floating Send on Excalidraw's phone layout. */
+			.contextpen-mobile .contextpen-toast {
+				bottom: 128px;
+				max-width: calc(100vw - 32px);
+			}
+			.contextpen-toast.claude {
+				background: #fff5f8;
+				color: #29292b;
+				box-shadow: 0 0 0 1px rgba(245, 42, 101, 0.5), 0 10px 30px rgba(0, 0, 0, 0.14);
+			}
+			/* A toast's actions (Show, Restore, Discard): pressable only while the toast shows. */
+			.contextpen-toast button {
+				all: unset;
+				padding: 2px 4px;
+				border-radius: 4px;
+				font-weight: 600;
+				text-decoration: underline;
+				text-underline-offset: 2px;
+				cursor: pointer;
+			}
+			.contextpen-toast.on button {
+				pointer-events: auto;
+			}
+			.contextpen-toast button:focus-visible {
+				outline: 2px solid var(--person);
+			}
+		</style>
+	</head>
+	<body>
+		<div id="app"><div class="loading" role="status">Opening the canvas…</div></div>
+		<svg class="contextpen-pencil" aria-hidden="true"></svg>
+		<div class="contextpen-toast" role="status"></div>
+		<script type="module" src="/canvas.js" onerror="contextpenUnloaded()"></script>
+	</body>
+</html>
