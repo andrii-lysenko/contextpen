@@ -85,10 +85,32 @@ const cutLine = (line, max = RECORDING_LINE) => {
 	return `${room}…`;
 };
 
-/** One mark's line, and its note under it. */
-export const markLine = (mark) => {
+/** Where on its site an address is: its path and query, and its #fragment only when that names a page (#/team). */
+const pageKeyOf = (url) => `${url.pathname.replace(/\/+$/, "") || "/"}${url.search}${/^#[!/]/.test(url.hash) ? url.hash : ""}`;
+
+/**
+ * The page a mark was made on, when it isn't the one its board names: a site that changes its page without loading it
+ * shows many on one board, and a mark keeps its own as a path there. Said as the site's own address, the board's with
+ * that path, whatever port or host of the hub's showed it. Empty for any other board, a site shown without its scripts
+ * among them: it has the one page.
+ */
+const madeOn = (mark, board) => {
+	if (board?.kind !== "web" || board.proxied || typeof mark.page !== "string") return "";
+	try {
+		const own = new URL(board.page);
+		const made = new URL(mark.page, own);
+		return made.origin !== own.origin || pageKeyOf(made) === pageKeyOf(own) ? "" : made.href;
+	} catch {
+		return "";
+	}
+};
+
+/** One mark's line, the page it's on when that isn't its board's (see madeOn), and its note under it. */
+export const markLine = (mark, board = null) => {
 	const by = mark.author === "claude" ? " (Claude's)" : "";
 	const lines = [`${badgeOf(mark.n)}${by} ${flat(mark.context ?? mark.reading, 1200)}`];
+	const page = madeOn(mark, board);
+	if (page) lines.push(`   made on: ${flat(page, 300)}`);
 	// Words typed on the page are the mark itself; a note is what was typed beside a stroke.
 	if (mark.note && mark.kind !== "text") lines.push(...noteBlock(mark.note));
 	// A canvas's changes, a line each: what was added, changed, removed and what's selected.
@@ -132,7 +154,7 @@ export const renderMarks = (marks, boards, { fresh = true } = {}) => {
 		blocks.push(
 			[
 				`[ContextPen · ${what} on ${where(board)} · board ${board.id}]`,
-				...list.sort((a, b) => a.n - b.n).map(markLine),
+				...list.sort((a, b) => a.n - b.n).map((mark) => markLine(mark, board)),
 			].join("\n")
 		);
 	}

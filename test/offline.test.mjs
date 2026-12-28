@@ -56,7 +56,7 @@ after(async () => {
 });
 
 test("a note changed, a mark erased and a mark undone while the hub was away reach it when it's back", { timeout: 90_000 }, async (t) => {
-	if (!chromium) return t.skip("playwright-core isn't installed (npm install)");
+	if (!chromium) return t.skip("playwright-core isn't installed (npm install --prefix test)");
 	let browser;
 	try {
 		browser = await chromium.launch({ channel: "chrome", headless: true });

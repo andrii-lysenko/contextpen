@@ -41,6 +41,46 @@ const result = await build({
 	logLevel: "warning",
 });
 
+// Excalidraw's package carries its own app's settings: its Firebase project and key, and its sharing, AI and
+// collaboration backends. The package reads only the two library addresses, so the rest are emptied here: the plugin
+// ships no key, and no address it never calls. A setting that's gone, or a key that's still there, stops the build,
+// so an Excalidraw update can't bring one back unnoticed.
+const UNREAD_SETTINGS = [
+	"VITE_APP_BACKEND_V2_GET_URL",
+	"VITE_APP_BACKEND_V2_POST_URL",
+	"VITE_APP_PLUS_LP",
+	"VITE_APP_PLUS_APP",
+	"VITE_APP_AI_BACKEND",
+	"VITE_APP_WS_SERVER_URL",
+	"VITE_APP_FIREBASE_CONFIG",
+	"VITE_APP_PLUS_EXPORT_PUBLIC_KEY",
+];
+const built = readdirSync(out, { recursive: true })
+	.filter((name) => String(name).endsWith(".js"))
+	.map((name) => join(out, String(name)));
+const emptied = new Set();
+for (const file of built) {
+	const text = readFileSync(file, "utf8");
+	let next = text;
+	for (const setting of UNREAD_SETTINGS) {
+		// The setting as the bundle writes it: its name, a colon, and one string in any of the three quotes.
+		const written = new RegExp(`\\b${setting}:(?:"(?:[^"\\\\]|\\\\.)*"|'(?:[^'\\\\]|\\\\.)*'|\`(?:[^\`\\\\]|\\\\.)*\`)`, "g");
+		next = next.replace(written, () => {
+			emptied.add(setting);
+			return `${setting}:""`;
+		});
+	}
+	if (next !== text) writeFileSync(file, next);
+}
+const kept = UNREAD_SETTINGS.filter((setting) => !emptied.has(setting));
+if (kept.length) throw new Error(`Excalidraw's settings changed: ${kept.join(", ")} not found to empty. Check what the package carries now.`);
+for (const file of built) {
+	const text = readFileSync(file, "utf8");
+	const read = UNREAD_SETTINGS.find((setting) => text.replaceAll(`${setting}:""`, "").includes(setting));
+	if (read) throw new Error(`${file} reads ${read}, which this build empties: take it off the list, or see what reads it.`);
+	if (/AIza[0-9A-Za-z_-]{30,}/.test(text)) throw new Error(`${file} still carries a Google API key.`);
+}
+
 cpSync(join(dist, "index.css"), join(out, "excalidraw.css"));
 const fonts = JSON.parse(readFileSync(join(here, "fonts.json"), "utf8"));
 for (const font of readdirSync(join(dist, "fonts"))) {
@@ -97,7 +137,8 @@ const HOLDERS = [
 /** A package's license text: its own file, else the standard text for its license with its author's name. */
 const licenseText = (dir, pkg) => {
 	const file = existsSync(dir) ? readdirSync(dir).find((name) => LICENSE_FILES.test(name)) : null;
-	if (file) return readFileSync(join(dir, file), "utf8").trim();
+	// With Unix line ends whatever the package ships, so a rebuild writes the same notices.
+	if (file) return readFileSync(join(dir, file), "utf8").replace(/\r\n?/g, "\n").trim();
 	const license = typeof pkg.license === "string" ? pkg.license : (pkg.licenses?.[0]?.type ?? "");
 	const holder = HOLDERS.find(([pattern]) => pattern.test(pkg.name))?.[1];
 	if (/^MIT$/i.test(license) || license === "") return MIT(holder ?? authorOf(pkg));
@@ -135,7 +176,10 @@ ${fonts.map((font) => `- **${font.font}** (${font.license}): ${font.notice}`).jo
 \`\`\`
 ${oflText}
 \`\`\`
-
+${fonts
+	.filter((font) => font.license === "MIT")
+	.map((font) => `\n${font.font} is under the MIT license:\n\n\`\`\`\n${MIT(font.notice.replace(/^Copyright \(c\) /, "").replace(/\.$/, ""))}\n\`\`\`\n`)
+	.join("")}
 ## Software bundled into \`web/vendor/excalidraw\`
 
 ${bundled.map(section).join("\n\n")}

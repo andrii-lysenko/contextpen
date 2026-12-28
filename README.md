@@ -27,16 +27,14 @@ it.
 
 ContextPen is a Claude Code plugin, and this repository is its marketplace (`olai`). In Claude Code:
 
-<!-- Replace <owner>/contextpen below with this repository's GitHub owner and name before publishing:
-     neither .claude-plugin/marketplace.json nor plugin.json names the repository yet. -->
-
 ```
-/plugin marketplace add <owner>/contextpen
+/plugin marketplace add andrii-lysenko/contextpen
 /plugin install contextpen@olai
 ```
 
-`<owner>/contextpen` is this repository on GitHub (a git URL or a local path works too). To try a checkout
-without installing it: `claude --plugin-dir /path/to/contextpen`. It needs:
+`andrii-lysenko/contextpen` is this repository on GitHub (a git URL or a local path works too). The plugin has no
+dependencies, so installing it installs nothing else. To try a checkout without installing it:
+`claude --plugin-dir /path/to/contextpen`. It needs:
 
 - Claude Code on the terminal or the desktop app. The band above the prompt, Send and Claude's tools come from
   the plugin's hooks module; where an organization turns those off, marks still go with your messages through
@@ -72,6 +70,13 @@ the hub stops on its own when its folder goes.
 What reaches Claude is what you send: marks go into the conversation as words (and a frame's path, when a mark
 is on a video), the same as text you type.
 
+## Privacy
+
+ContextPen has no account, no server of its own and no telemetry. [PRIVACY.md](PRIVACY.md) says what it keeps on
+your machine and the few times something leaves it: your marks to Claude when you send them, a visit to a site
+you open, Excalidraw's library site when you use it on a canvas, and your browser's speech service when you
+speak a note.
+
 ## Using it
 
 1. **Open something.** Ask Claude ("let me mark up the pricing page", "open the render", "let's sketch the
@@ -94,7 +99,8 @@ Also:
   it changes the page, the page reloads; earlier versions stay a click away (‹ ›, top of the page).
 - The list of marks copies as a Markdown checklist (Copy as Markdown), resolved ones ticked with Claude's
   answer: for an issue or a PR.
-- Hold ⌥ while typing a note to speak it, where the browser has speech recognition (Chrome does).
+- Hold ⌥ while typing a note to speak it, where the browser has speech recognition (Chrome does, by sending what
+  it hears to Google's speech service).
 - The hub's home page, `http://127.0.0.1:4710`, lists every board by project, with search.
 
 ## Try it from the command line
@@ -139,7 +145,13 @@ Open the printed URL (in Claude's Browser pane, or any browser) and use the dock
 | ? | The keys, on a card: the viewer's and the 3D view's own too, and a review's while one is open |
 
 The keys work once the page has the keyboard (click it first), and a key the kit answers doesn't also reach
-the page. The dock shows each tool's letter.
+the page. The dock shows each tool's letter. While you're in something of the page's that takes keys itself (a
+field, a web component, a grid or a menu, a game's canvas), the keys are the page's: click the page to give them
+back to ContextPen.
+
+On a site that changes its page without reloading (a single-page app), a mark stays with the page it was made
+on: it leaves the other pages, stays in the list of marks with its page named, and is back when you are. Claude
+reads which page each mark is on.
 
 A tool lasts one mark; double-click it to keep it. The note box after a stroke says what Claude will read for the
 mark, and so does its number when you hover it; click the number to change its note or erase it. A box or an
@@ -435,10 +447,13 @@ F again, or Let go, puts the page back as it is.
   meanwhile stay on the page and go once it's back.
 - **The dot by "Claude" is amber.** No Claude session has this project open: your marks wait until one does,
   or until you send a message there.
-- **"Port 4710 is taken."** Something else uses it: set `CONTEXTPEN_PORT` (and `CONTEXTPEN_PAGE_PORT` for
-  pages Claude makes, 4711 by default) in your environment.
-- **Nothing opens, or "Node.js 20 or later is needed".** The hub runs on Node.js: install it, or put it on the
-  PATH Claude Code sees.
+- **"Port 4710 on this machine is in use by another program."** The hub can't start while something else has
+  its port: stop that program, or set `CONTEXTPEN_PORT` (and `CONTEXTPEN_PAGE_PORT` for pages Claude makes, 4711
+  by default) in the environment Claude Code starts from. `/contextpen status` says so too.
+- **"Node.js 20 or later is needed".** The hub runs on Node.js: install it, or put it on the PATH Claude Code
+  sees. When the `node` it finds is older than 20, the message says which one that is.
+- **The hub couldn't start for another reason.** The message gives the hub's own reason, and `hub.log` in the
+  data folder has the rest.
 - **No filmstrip or waveform.** Install ffmpeg (`brew install ffmpeg` on a Mac).
 - **No band above the prompt.** Your organization may have turned plugin hooks off: marks still go with your
   messages, and Claude uses the `contextpen` command instead of its tools.
@@ -692,6 +707,8 @@ swings round once when your marks reach it. `web/orbit.js` draws it on the dock,
   loads (styles, scripts, pictures, fonts, media), never hidden files or anything outside the folder, a link
   out of it included. Its files tell the browser no other site may embed or read them. A 3D model loads its
   textures and buffers the same way, from its own folder only.
+- The canvas page's requests and fonts are held to the hub and to Excalidraw's library site (for when you browse
+  or publish a library there) by a content security policy: Excalidraw's code can reach nothing else from it.
 - The canvas and the demo load their libraries from the plugin (`web/vendor`), never from a CDN, so no
   outside script runs on the hub's origin.
 - A recording runs only when you press Record or Claude records, and is kept in the data folder with its board

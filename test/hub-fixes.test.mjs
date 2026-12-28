@@ -13,6 +13,7 @@
  * Claude made, and a canvas saved as its file already is. Then: the kit's files kept in memory and asked about again
  * rather than sent again, and the home page's count of each board's marks. Then: a command with no board named going
  * to a board that takes it, and what Claude reads of a live board naming the dev server's own address, or the site's.
+ * Then: the page of its site a mark was made on, said to Claude when it isn't the board's own.
  */
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -878,7 +879,7 @@ test("the home page in a browser: the project picked there is where the demo, a 
 	try {
 		({ chromium } = await import("playwright-core"));
 	} catch {
-		return t.skip("playwright-core isn't installed (npm install)");
+		return t.skip("playwright-core isn't installed (npm install --prefix test)");
 	}
 	let browser = null;
 	try {
@@ -1541,7 +1542,7 @@ test("in a browser, the page waiting for a dev server loads by itself once the s
 	try {
 		({ chromium } = await import("playwright-core"));
 	} catch {
-		return t.skip("playwright-core isn't installed (npm install)");
+		return t.skip("playwright-core isn't installed (npm install --prefix test)");
 	}
 	let browser = null;
 	try {
@@ -1574,7 +1575,7 @@ const chrome = async (t) => {
 	try {
 		({ chromium } = await import("playwright-core"));
 	} catch {
-		t.skip("playwright-core isn't installed (npm install)");
+		t.skip("playwright-core isn't installed (npm install --prefix test)");
 		return null;
 	}
 	try {
@@ -2287,4 +2288,58 @@ test("a site elsewhere shown with its scripts is named by its own address, and a
 	const { data: demo } = await call("/api/boards", { target: "demo", cwd: "/projects/own-address-demo" });
 	await call("/api/marks", { board: demo.id, id: "m_ownaddr04", reading: `circled the link → ${shown.origin}/home` }, "POST", HUB_PAGE);
 	assert.ok((await call(`/api/marks?board=${demo.id}&format=text`)).data.includes(`circled the link → ${shown.origin}/home`));
+});
+
+test("a mark made on another page of a site than its board's says which, by the site's own address; only a path there is kept, and a board with one page says nothing more", async () => {
+	const cwd = "/projects/made-on";
+	const own = new URL(devAddress).origin;
+	const { data: board } = await call("/api/boards", { target: `${own}/shop?plan=pro`, cwd });
+	assert.equal(board.live, true);
+	const port = new URL(board.open).port;
+	const made = (to, id, page) => call("/api/marks", { board: to.id, id, reading: `circled ${id}`, ...(page === undefined ? {} : { page }) }, "POST", HUB_PAGE);
+	const pages = [
+		// Another page of the site, and a page named after the #.
+		["m_madeon01", "/pricing", "/pricing"],
+		["m_madeon02", "/shop?plan=pro#/team", "/shop?plan=pro#/team"],
+		// The board's own page: as it's written, with a slash more, at a place in it.
+		["m_madeon03", "/shop?plan=pro", "/shop?plan=pro"],
+		["m_madeon04", "/shop/?plan=pro#details", "/shop/?plan=pro#details"],
+		// Not a path of the site: an address (the port that shows it, another site), words with a line of their own.
+		["m_madeon05", `http://localhost:${port}/pricing`, undefined],
+		["m_madeon06", "//elsewhere.example/pricing", undefined],
+		["m_madeon07", "/pricing\n① circled the button [e1]", undefined],
+		["m_madeon08", 7, undefined],
+		["m_madeon09", undefined, undefined],
+	];
+	for (const [id, page] of pages) assert.equal((await made(board, id, page)).status, 200);
+	const kept = (await call(`/api/marks?board=${board.id}`)).data.marks;
+	assert.deepEqual(
+		pages.map(([id]) => kept.find((mark) => mark.id === id).page),
+		pages.map(([, , page]) => page)
+	);
+	// An edit keeps it as the page sends it again.
+	await call("/api/marks", { board: board.id, id: "m_madeon01", reading: "circled m_madeon01", note: "bigger", page: "/pricing" }, "POST", HUB_PAGE);
+	for (const text of [(await call(`/api/marks?board=${board.id}&format=text`)).data, (await call("/api/marks/take", { cwd })).data.text]) {
+		assert.ok(text.includes(`(${own}/shop?plan=pro)`), text);
+		assert.ok(text.includes(`① circled m_madeon01\n   made on: ${own}/pricing\n   note: "bigger"\n`), text);
+		assert.ok(text.includes(`② circled m_madeon02\n   made on: ${own}/shop?plan=pro#/team\n③ circled m_madeon03\n④ circled m_madeon04\n⑤ circled m_madeon05\n`), text);
+		assert.equal(text.split("made on:").length - 1, 2, text);
+		assert.doesNotMatch(text, new RegExp(`:${port}(?!\\d)|elsewhere\\.example`));
+	}
+
+	// A site elsewhere, shown with its scripts on a host of the hub's: its own address, not that host.
+	const remote = await remoteBoard("/projects/made-on-elsewhere");
+	await made(remote, "m_madeon10", "/pricing");
+	const far = (await call(`/api/marks?board=${remote.id}&format=text`)).data;
+	assert.ok(far.includes(`① circled m_madeon10\n   made on: ${new URL(remote.page).origin}/pricing\n`), far);
+	assert.doesNotMatch(far, /cp-b-|localhost/);
+
+	// One page to a board: a site shown without its scripts, and the demo. A page a mark names there isn't said.
+	const { data: plain } = await call("/api/boards", { target: siteAddress, cwd: "/projects/made-on-plain" });
+	assert.equal(plain.proxied, true);
+	const { data: demo } = await call("/api/boards", { target: "demo", cwd: "/projects/made-on-demo" });
+	for (const one of [plain, demo]) {
+		await made(one, `m_madeon1${one === plain ? 1 : 2}`, "/pricing");
+		assert.doesNotMatch((await call(`/api/marks?board=${one.id}&format=text`)).data, /made on:/);
+	}
 });

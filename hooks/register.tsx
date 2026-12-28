@@ -444,9 +444,20 @@ const compareVersions = (a: unknown, b: unknown): number => {
  */
 const isOlder = (found: Record<string, unknown>) => compareVersions(found.version, live.version) < 0;
 
+/** Whether a `node` runs from the PATH at all, asked of node itself. */
+const nodeRuns = async ($: EngineInterface) => {
+	try {
+		return (await $.process.run(["node", "--version"], { timeoutMs: 5_000 })).exitCode === 0;
+	} catch {
+		return false;
+	}
+};
+
 /**
  * Starts the hub (or this version's in place of an older one) through the plugin's own command line, which
- * needs Node.js 20 or later, where this module looks for it. Answers why not, when it couldn't.
+ * needs Node.js 20 or later, where this module looks for it. Answers why not, when it couldn't: the command's own
+ * reason when it ran (another program on the hub's port, a Node.js too old), and when it didn't run or didn't
+ * finish, whether that's for want of Node.js or for something else.
  */
 const startHub = async ($: EngineInterface): Promise<string | null> => {
 	try {
@@ -463,7 +474,9 @@ const startHub = async ($: EngineInterface): Promise<string | null> => {
 		if (exitCode !== 0) return stderr.trim().replace(/\.+$/, "") || `the hub exited with ${exitCode}`;
 		return (await health($)) ? null : "the hub didn't answer";
 	} catch (error) {
-		return `Node.js 20 or later is needed on the PATH (${String((error as Error)?.message ?? error)})`;
+		// The command didn't run or didn't finish in its time. Only the first is for want of Node.js, so node is asked.
+		const said = reasonOf(error);
+		return (await nodeRuns($)) ? `its start command didn't finish (${said})` : `Node.js 20 or later is needed on the PATH (${said})`;
 	}
 };
 
@@ -569,14 +582,27 @@ const hubLine = async ($: EngineInterface, found: Record<string, unknown>, lead:
 };
 
 /**
+ * Whether another program has the hub's port: something answers where the hub should, and it isn't the hub. A
+ * refused connection, or no answer in time, is nobody that's known of.
+ */
+const portTaken = async ($: EngineInterface) => {
+	try {
+		return (await call($, "/api/health", undefined, QUICK_MS)).data.service !== "contextpen-hub";
+	} catch {
+		return false;
+	}
+};
+
+/**
  * What /contextpen status says: this copy's version and data folder, which it knows whether or not the hub runs,
- * then the hub, its line led by `lead` when it answers.
+ * then the hub, its line led by `lead` when it answers; and when it can't run for another program on its port, that.
  */
 const statusOf = async ($: EngineInterface, found: Record<string, unknown> | null, lead = "The hub is running") => {
 	const name = `ContextPen${live.version ? ` ${live.version}` : ""}`;
 	const first = live.home ? `${name} keeps its boards in ${await shortened($, live.home)}.` : `${name}.`;
-	if (!found) return `${first}\nThe hub isn't running: it starts when something opens, or now with /contextpen start.`;
-	return `${first}\n${await hubLine($, found, lead)}`;
+	if (found) return `${first}\n${await hubLine($, found, lead)}`;
+	if (await portTaken($)) return `${first}\nThe hub isn't running, and it can't start: another program answers on ${live.hub}. Stop that program, or set CONTEXTPEN_PORT to another port.`;
+	return `${first}\nThe hub isn't running: it starts when something opens, or now with /contextpen start.`;
 };
 
 /**

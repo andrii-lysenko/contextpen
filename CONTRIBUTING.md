@@ -15,12 +15,14 @@ To run the hub by itself, in the foreground: `npm start`.
 ## Tests
 
 ```bash
-npm install          # playwright-core, for the browser tests
-npm test             # the hub, the engine, the canvas, storage, timelines, and pages in a browser
-npm run test:plugin  # the hooks module, with Claude Code's plugin test runner
+npm install --prefix test   # playwright-core, for the browser tests
+npm test                    # the hub, the engine, the canvas, storage, timelines, and pages in a browser
+npm run test:plugin         # the hooks module, with Claude Code's plugin test runner
 claude plugin validate .
 ```
 
+- The plugin itself has no dependencies, so the repository's root has no lockfile and installing the plugin
+  installs nothing. What the tests need is in `test/package.json`.
 - The browser tests drive your installed Chrome, headless. Where there's no Chrome, they skip.
 - Every hub test starts its own hub, on its own port, with its own data folder and home folder, so tests
   never touch your real data.

@@ -8,8 +8,10 @@ version (`/contextpen status` in Claude Code prints it).
 
 ## How ContextPen keeps to your machine
 
-ContextPen runs a small hub on your computer. Nothing is sent anywhere else: your marks reach Claude only as
-words in your own Claude Code session.
+ContextPen runs a small hub on your computer, and has no server of its own to send anything to: your marks reach
+Claude only as words in your own Claude Code session. The few times something else leaves your machine (a visit
+to a site you open, Excalidraw's library site when you use it, your browser's speech service when you speak a
+note) are in [PRIVACY.md](PRIVACY.md).
 
 - **Local only.** The hub listens on 127.0.0.1 (port 4710, and 4711 for pages Claude makes). It answers only
   to its own host names, so another site's name pointed at your machine gets nothing.
@@ -61,7 +63,12 @@ words in your own Claude Code session.
   files or anything outside it, a link out of it included), and other sites can't embed or read their files.
 - **Pages can't open files.** Only Claude's side names files to show. A file you drop on a page is the one
   exception: media only, 2 GB at most, kept in the plugin's data folder.
-- **No outside scripts.** The canvas and the demo load their libraries from the plugin, never from a CDN.
+- **No outside scripts, and a canvas that keeps to itself.** The canvas and the demo load their libraries from the
+  plugin, never from a CDN. The canvas is Excalidraw's code, so its page is also held by a content security policy:
+  its requests and its fonts go to the hub, and to Excalidraw's library site and library publishing when you use
+  those, and nowhere else. A font Excalidraw would fetch from a CDN (its CJK one isn't shipped) isn't fetched: such
+  text shows in a font of your system. The settings of Excalidraw's own app that its package carries (a Firebase
+  project and key, its sharing and AI backends) are emptied when the plugin's copy is built.
 - **Recordings stay local, and only when asked.** The page's motion is recorded only when you press Record or
   Claude records. A recording (what moved, how, and the addresses of the page's stylesheets and scripts, never
   what's typed into the page) is kept with its board, the last 20 a board, and read only by that board's pages

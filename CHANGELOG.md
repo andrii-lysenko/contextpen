@@ -1,7 +1,90 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
 
+The first public release, as ContextPen. It was an internal project called Inkwell before.
+
+- **Mark up anything Claude opens:** web pages, pages Claude makes, videos, sounds, pictures, edits with their
+  tracks, and a shared Excalidraw canvas. Each mark reaches Claude as words, with ids it can draw on.
+- **Claude draws back** with a pencil, changes the canvas as a collaborator, and resolves your marks with a
+  line of answer that stays on the page until you clear it.
+- **You decide when Claude reads your marks:** they go with your next message, and nothing joins Claude's
+  turn while it works unless you press Send (all your marks, or one).
+- **Pages Claude makes** (`contextpen open page.html`) run their own scripts on a port of their own, reload
+  when Claude changes them, and keep their earlier versions.
+- **`/contextpen`** opens a canvas, the demo, a page or the home page. In a terminal, pages open in your
+  browser.
+- **The video viewer** starts with one compact timeline and expands to every track of an edit, zoomable.
+  Drag to select a stretch (its edges adjust and snap to cuts and marks), or click clips to select them, and
+  comment in the box that opens: a comment on a clip reaches Claude with the clip's id. Your marks list beside
+  the picture, each with its frame, its status and Claude's answer, with numbered pins over the timeline. It
+  steps by frames, scrubs, changes speed, loops or plays the selection, takes J K L, I O and [ ], and compares
+  another cut in step, side by side or as a wipe (`open v3.mp4 --compare v2.mp4`).
+- **Canvases, shaders and 3D models.** A mark on any `<canvas>` says where on it, with a picture; a page that
+  names what it draws (`window.contextpen`) gets marks that name things, and Claude points at them by id.
+  Fragment shaders play on the timeline with their uniforms as sliders, compile in place as Claude edits them,
+  and keep their versions. 3D models (glTF, OBJ, STL) open in a 3D view: parts named, click to comment, marks
+  pinned to the model with the view they were made from.
+- **Recording motion.** Record on the dock records the page's motion, from its start (it loads again) or from
+  now, and opens it under the page: a lane per element, a clip per animation, slow frames and layout shifts,
+  played back on the page itself at full, half or quarter speed. A comment on a clip or a stretch, or a mark
+  drawn at a moment, reaches Claude with what moved then: keyframes, timing and easing, how the values actually
+  moved (overshoot, pace, cut short), the CSS rule and `@keyframes` by file, and the line that called
+  `element.animate()` or ran a `requestAnimationFrame` loop. Claude records too (`record`, `contextpen record
+  --reload`), before a change and after it.
+- **The easing you want.** A clip in a recording opens its easing: as it played, as it is, and yours, to drag,
+  pick or draw by hand (fitted to a `cubic-bezier`), played on the page itself, and asked of Claude in numbers.
+- **Before and after.** Recording again compares with the recording before: what changed, the clips as they
+  were, the curve as it was. Claude's `record` hears it too ("pop 450 → 300 ms; overshoot 10% → none").
+- **Motion checks.** Rules the motion must keep to (overshoot, duration, easing, the longest frame, layout
+  shift), checked as a recording is made: with the `record` tool's `checks`, or `contextpen record --checks <file>`,
+  which exits 1 when a check fails.
+- **Hover and focus, held.** F holds the hover and focus under the pointer: menus stay open, styles stay on and
+  motion pauses while you draw, and marks say which rules style that state.
+- Labels part words where the page does (`Shoes<br>Bags` reads "Shoes Bags").
+- **The home page** lists every board by project, with search and filters.
+- **Orbit, the mark,** shows what's going on: Claude working, a page connecting, your marks reaching Claude.
+- Esc after drawing keeps the mark and skips the note; ⌫ in its still-empty note erases it, and ⌘Z brings it back.
+- Copy marks as a Markdown checklist. Speak a note where the browser can. A page says so when the hub isn't
+  running.
+- **Only a board's own page touches it.** Each board has a secret its own page carries; no other page on this
+  machine can read, change or send its marks, and a page you add the kit to can't put words in Claude's turn
+  on its own: its Send waits for you. Marks are bounded in size and number, links can't lead out of a page's
+  folder, and the hub's pages can't be framed.
+- **Data stays on your machine,** in the plugin's data folder, which Claude Code deletes on uninstall. Each
+  page and file keeps its history. What Inkwell kept moves over by itself.
+- Needs Node.js 20 or later. ffmpeg is optional, for filmstrips and waveforms.
+
+### Changed while 0.3.0 was made
+
+What changed before this first release, for anyone who ran an earlier copy from a checkout.
+
+- **Installing the plugin installs nothing else.** The plugin has no dependencies, and its folder no lockfile, so
+  Claude Code runs no install step for it. What the tests need (a browser driver) has a package file of its own in
+  `test/`.
+- **When the hub can't start, it says why.** Another program on its port is named as that, at once ("Port 4710 on
+  this machine is in use by another program", with the way out), by `start`, by `open`, by `/contextpen status`,
+  and after any command that got that program's answer instead of the hub's. A hub that leaves as it starts gives
+  its own reason, not "see hub.log" six seconds later. "Node.js 20 or later is needed" is said only when it's true:
+  when no `node` runs at all, or by the command itself when the one it runs on is older (it says which). A start
+  that ran out of time is said to be that.
+- **A mark stays with its page.** On a site that changes its page without reloading, a mark used to be drawn on
+  whatever its selector matched on the next page. Now it keeps the page it was made on: it leaves the other pages,
+  stays in the list with its page named, and returns when you do. Something the site keeps from page to page (a
+  nav bar) keeps its mark. Claude reads which page each mark is on (`made on:`), and the outline says so too.
+- **The layer comes back.** A React page that rebuilds its document after a hydration mismatch removes what it
+  didn't render, ContextPen's layer included. The dock, the marks and the list are put back as they were, and Send
+  keeps working. A page that keeps taking the layer off is tried later and later, and then left alone.
+- **The page's own keys stay the page's.** Typing in a web component's field, a grid, a menu or a game's canvas no
+  longer sets off ContextPen's shortcuts: X there used to clear your marks.
+- **The canvas keeps to your machine.** Its page is held by a content security policy: requests and fonts go to the
+  hub, and to Excalidraw's library site when you browse or publish a library there, and nowhere else. A font
+  Excalidraw would fetch from a CDN (its CJK one isn't shipped) is no longer fetched. The settings of Excalidraw's
+  own app that its package carries (a Firebase project and key, its sharing and AI backends) are emptied when the
+  plugin's copy is built, and the build stops if one comes back.
+- **A privacy page.** [PRIVACY.md](PRIVACY.md) says what ContextPen keeps on your machine and the few times
+  something leaves it. The plugin's manifest names the hosts it reaches, and carries its icon and its links.
+- Comic Shanns' MIT license text is in the notices, beside its copyright line.
 - **Send is yours alone to press.** On a page that runs scripts of its own (a page Claude made, your dev server),
   Send is now the hub's own button, in a frame laid over the dock's, a mark's menu and its row in the list: the
   page's scripts can't press it, and the hub turns down a Send asked by anything else on the page. It looks and
@@ -144,58 +227,3 @@
   picture, off the list of marks.
 - **Pages Claude makes** reload when any file they load changes, in folders below them too, and their links to
   other pages of the folder open those as boards of their own. The kit's scripts are cached between loads.
-
-## 0.3.0
-
-The first public release, as ContextPen. It was an internal project called Inkwell before.
-
-- **Mark up anything Claude opens:** web pages, pages Claude makes, videos, sounds, pictures, edits with their
-  tracks, and a shared Excalidraw canvas. Each mark reaches Claude as words, with ids it can draw on.
-- **Claude draws back** with a pencil, changes the canvas as a collaborator, and resolves your marks with a
-  line of answer that stays on the page until you clear it.
-- **You decide when Claude reads your marks:** they go with your next message, and nothing joins Claude's
-  turn while it works unless you press Send (all your marks, or one).
-- **Pages Claude makes** (`contextpen open page.html`) run their own scripts on a port of their own, reload
-  when Claude changes them, and keep their earlier versions.
-- **`/contextpen`** opens a canvas, the demo, a page or the home page. In a terminal, pages open in your
-  browser.
-- **The video viewer** starts with one compact timeline and expands to every track of an edit, zoomable.
-  Drag to select a stretch (its edges adjust and snap to cuts and marks), or click clips to select them, and
-  comment in the box that opens: a comment on a clip reaches Claude with the clip's id. Your marks list beside
-  the picture, each with its frame, its status and Claude's answer, with numbered pins over the timeline. It
-  steps by frames, scrubs, changes speed, loops or plays the selection, takes J K L, I O and [ ], and compares
-  another cut in step, side by side or as a wipe (`open v3.mp4 --compare v2.mp4`).
-- **Canvases, shaders and 3D models.** A mark on any `<canvas>` says where on it, with a picture; a page that
-  names what it draws (`window.contextpen`) gets marks that name things, and Claude points at them by id.
-  Fragment shaders play on the timeline with their uniforms as sliders, compile in place as Claude edits them,
-  and keep their versions. 3D models (glTF, OBJ, STL) open in a 3D view: parts named, click to comment, marks
-  pinned to the model with the view they were made from.
-- **Recording motion.** Record on the dock records the page's motion, from its start (it loads again) or from
-  now, and opens it under the page: a lane per element, a clip per animation, slow frames and layout shifts,
-  played back on the page itself at full, half or quarter speed. A comment on a clip or a stretch, or a mark
-  drawn at a moment, reaches Claude with what moved then: keyframes, timing and easing, how the values actually
-  moved (overshoot, pace, cut short), the CSS rule and `@keyframes` by file, and the line that called
-  `element.animate()` or ran a `requestAnimationFrame` loop. Claude records too (`record`, `contextpen record
-  --reload`), before a change and after it.
-- **The easing you want.** A clip in a recording opens its easing: as it played, as it is, and yours, to drag,
-  pick or draw by hand (fitted to a `cubic-bezier`), played on the page itself, and asked of Claude in numbers.
-- **Before and after.** Recording again compares with the recording before: what changed, the clips as they
-  were, the curve as it was. Claude's `record` hears it too ("pop 450 → 300 ms; overshoot 10% → none").
-- **Motion checks.** Rules the motion must keep to (overshoot, duration, easing, the longest frame, layout
-  shift), with Claude's `record` or `contextpen check <name>.motion.json`, which records in headless Chrome when no
-  browser has the page open and exits 1 when a check fails.
-- **Hover and focus, held.** F holds the hover and focus under the pointer: menus stay open, styles stay on and
-  motion pauses while you draw, and marks say which rules style that state.
-- Labels part words where the page does (`Shoes<br>Bags` reads "Shoes Bags").
-- **The home page** lists every board by project, with search and filters.
-- **Orbit, the mark,** shows what's going on: Claude working, a page connecting, your marks reaching Claude.
-- Esc after drawing keeps the mark and skips the note; ⌫ in its still-empty note erases it, and ⌘Z brings it back.
-- Copy marks as a Markdown checklist. Speak a note where the browser can. A page says so when the hub isn't
-  running.
-- **Only a board's own page touches it.** Each board has a secret its own page carries; no other page on this
-  machine can read, change or send its marks, and a page you add the kit to can't put words in Claude's turn
-  on its own: its Send waits for you. Marks are bounded in size and number, links can't lead out of a page's
-  folder, and the hub's pages can't be framed.
-- **Data stays on your machine,** in the plugin's data folder, which Claude Code deletes on uninstall. Each
-  page and file keeps its history. What Inkwell kept moves over by itself.
-- Needs Node.js 20 or later. ffmpeg is optional, for filmstrips and waveforms.

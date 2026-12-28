@@ -2,7 +2,7 @@
  * Holding a hover in a real browser: a held hover looks as the real one does (Tailwind's nested rules, the cascade
  * after it, its layer, the sheets after its own, a sheet a runtime writes afresh), the page's motion pauses and plays
  * on as its own CSS says, a big sheet is held at once, and letting go leaves the page as it was. Runs Chrome headless
- * through playwright-core (a dev dependency); skipped where there's no Chrome.
+ * through playwright-core (the tests' own dependency); skipped where there's no Chrome.
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -26,7 +26,7 @@ try {
 let browser = null;
 let server = null;
 let origin = null;
-let why = chromium ? null : "playwright-core isn't installed (npm install)";
+let why = chromium ? null : "playwright-core isn't installed (npm install --prefix test)";
 
 before(async () => {
 	if (!chromium) return;

@@ -26,7 +26,7 @@ try {
 	// Not installed: every test here skips.
 }
 let browser = null;
-let why = chromium ? null : "playwright-core isn't installed (npm install)";
+let why = chromium ? null : "playwright-core isn't installed (npm install --prefix test)";
 
 /** The kit's scripts, from an origin of their own, as the hub serves them to a page. */
 let scripts = null;

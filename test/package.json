@@ -1,0 +1,9 @@
+{
+	"name": "contextpen-tests",
+	"private": true,
+	"description": "What ContextPen's tests need. The plugin itself has no dependencies.",
+	"license": "MIT",
+	"devDependencies": {
+		"playwright-core": "^1.64.0"
+	}
+}

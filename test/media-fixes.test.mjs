@@ -55,7 +55,7 @@ try {
 
 let hub = null;
 let browser = null;
-let why = chromium ? null : "playwright-core isn't installed (npm install)";
+let why = chromium ? null : "playwright-core isn't installed (npm install --prefix test)";
 const hasFfmpeg = spawnSync("ffmpeg", ["-version"]).status === 0;
 
 const call = async (path, body, method = body ? "POST" : "GET") => {

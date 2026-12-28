@@ -9,7 +9,7 @@
  * answers say words as they were written. A Restore offer waits for its answer, a Send given back says so,
  * a frame holds what the change leaves, and a tab back on the hub's line takes in what its file got meanwhile
  * before it saves. A picture deleted and brought back (Undo, another tab, a file that lost its data) is in the
- * file with its data again. Runs Chrome headless through playwright-core (a dev dependency); skipped where
+ * file with its data again. Runs Chrome headless through playwright-core (the tests' own dependency); skipped where
  * there's no Chrome.
  */
 import assert from "node:assert/strict";
@@ -36,7 +36,7 @@ try {
 
 let hub = null;
 let browser = null;
-let why = chromium ? null : "playwright-core isn't installed (npm install)";
+let why = chromium ? null : "playwright-core isn't installed (npm install --prefix test)";
 
 const call = async (path, body, method = body ? "POST" : "GET") => {
 	const response = await fetch(`${HUB}${path}`, {
@@ -1291,5 +1291,49 @@ test("a picture's data the file lost behind the tab's back goes to the file agai
 		await until(async () => pictureIn(board, "photo")?.x === 440 && dataIn(board, "pic-1"), "the moved picture in the file with its data");
 	} finally {
 		await context.close();
+	}
+});
+
+test("the canvas page reaches the hub and Excalidraw's library site and nowhere else: no request, and no font, from another place", { timeout: 60_000 }, async (t) => {
+	if (why) return t.skip(why);
+	// Another place on this machine, standing in for any site or CDN: it counts what reaches it.
+	const { createServer } = await import("node:http");
+	let reached = 0;
+	const elsewhere = createServer((_req, res) => {
+		reached += 1;
+		res.writeHead(200, { "access-control-allow-origin": "*", "content-type": "text/plain" });
+		res.end("ok");
+	});
+	elsewhere.listen(0, "127.0.0.1");
+	await once(elsewhere, "listening");
+	const other = `http://127.0.0.1:${elsewhere.address().port}`;
+	const board = await newCanvas("reach");
+	const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+	try {
+		const policy = (await fetch(board.open)).headers.get("content-security-policy");
+		assert.equal(
+			policy,
+			`frame-ancestors 'none'; connect-src 'self' ws://127.0.0.1:${PORT} https://libraries.excalidraw.com https://us-central1-excalidraw-room-persistence.cloudfunctions.net data: blob:; font-src 'self' data: blob:`
+		);
+		// The page opens and gets on the hub's line under that policy.
+		const page = await openPage(context, board);
+		const tried = await page.evaluate(async (other) => {
+			const blockedOr = (promise, done) => promise.then(done, () => "blocked");
+			return {
+				request: await blockedOr(fetch(`${other}/api`), () => "reached"),
+				font: await blockedOr(new FontFace("Elsewhere", `url(${other}/font.woff2)`).load(), () => "loaded"),
+				hub: await blockedOr(fetch("/favicon.svg"), (response) => response.ok),
+				data: await blockedOr(fetch("data:text/plain,hi"), (response) => response.text()),
+			};
+		}, other);
+		assert.deepEqual(tried, { request: "blocked", font: "blocked", hub: true, data: "hi" });
+		assert.equal(reached, 0, "nothing reached the other place");
+		// And it's still a canvas: Claude's change lands on it.
+		assert.equal((await command(board, { type: "canvas", add: [{ id: "note", text: "Local", at: [80, 120] }] })).status, 200);
+		await until(async () => (await aliveOn(page)).some((element) => element.text === "Local"), "Claude's note on the canvas");
+	} finally {
+		await context.close();
+		elsewhere.close();
+		elsewhere.closeAllConnections();
 	}
 });

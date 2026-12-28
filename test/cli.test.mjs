@@ -532,3 +532,61 @@ test("start keeps a hub newer than this copy, and puts this one in place of an o
 		old.close();
 	}
 });
+
+test("with another program on the hub's port, start, status and a command say whose port it is, at once", async () => {
+	// Something that answers HTTP and isn't the hub: a dev server, say.
+	const stranger = createServer((_req, res) => {
+		res.writeHead(404, { "content-type": "text/html" });
+		res.end("<h1>Not found</h1>");
+	});
+	stranger.listen(0, "127.0.0.1");
+	await once(stranger, "listening");
+	const port = stranger.address().port;
+	const env = { CONTEXTPEN_PORT: String(port), CONTEXTPEN_HOME: join(TEMP, "stranger") };
+	const advice = /Stop that program, or set CONTEXTPEN_PORT to another port\./;
+	try {
+		const start = await cli(["start"], env);
+		assert.equal(start.status, 1);
+		assert.match(start.stderr, new RegExp(`^Port ${port} on this machine is in use by another program, so the hub can't start there\\. `));
+		assert.match(start.stderr, advice);
+		assert.equal(start.stderr.trim().split("\n").length, 1, "said once");
+		assert.ok(start.ms < 3_000, `no six-second wait for a hub that can't come (${start.ms} ms)`);
+		assert.equal(existsSync(join(TEMP, "stranger", "hub.log")), false, "no hub was started to find that out");
+
+		const open = await cli(["open", "demo"], env);
+		assert.equal(open.status, 1);
+		assert.match(open.stderr, /in use by another program/);
+
+		const status = await cli(["status"], env);
+		assert.equal(status.status, 0);
+		assert.match(status.stdout, new RegExp(`^The hub isn't running, and it can't start: another program answers on http://127\\.0\\.0\\.1:${port}\\. `));
+		assert.match(status.stdout, advice);
+
+		// A command that only asks: the stranger's 404 isn't the hub's answer, and the person is told so.
+		const marks = await cli(["marks"], env);
+		assert.equal(marks.status, 1);
+		assert.match(marks.stderr, new RegExp(`What answers on http://127\\.0\\.0\\.1:${port} isn't the ContextPen hub: another program is using its port\\. `));
+	} finally {
+		stranger.close();
+		stranger.closeAllConnections();
+	}
+});
+
+test("a port held by a program that never answers is still said to be another program's, with the hub's own reason read from its log", async () => {
+	// It accepts connections and says nothing: no health answer, and the hub's listen finds the port taken.
+	const { createServer: createSocketServer } = await import("node:net");
+	const silent = createSocketServer(() => {});
+	silent.listen(0, "127.0.0.1");
+	await once(silent, "listening");
+	const port = silent.address().port;
+	const home = join(TEMP, "silent");
+	try {
+		const start = await cli(["start"], { CONTEXTPEN_PORT: String(port), CONTEXTPEN_HOME: home });
+		assert.equal(start.status, 1);
+		assert.match(start.stderr, new RegExp(`^Port ${port} on this machine is in use by another program, so the hub can't start there\\. Stop that program, or set CONTEXTPEN_PORT to another port\\.\n$`));
+		assert.match(readFileSync(join(home, "hub.log"), "utf8"), new RegExp(`ContextPen: port ${port} is taken`));
+		assert.ok(start.ms < 8_000, `ended with the hub's leaving, not after every wait (${start.ms} ms)`);
+	} finally {
+		silent.close();
+	}
+});

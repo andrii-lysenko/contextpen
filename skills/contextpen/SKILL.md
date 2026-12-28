@@ -128,6 +128,9 @@ Their marks reach you with their next message, or when they press Send, as a blo
 ```
 
 - Each line says what they did and to what, with an id in brackets you can draw on, and their note.
+- On a site that changes its page without reloading, a mark made on another page than the board's has a
+  `made on: <address>` line: that page is the one to look at or change for it. The outline lists such a mark as
+  `(on another page of the site: /path)` while the person is elsewhere, and drawing on it waits until its page shows.
 - On media a mark says when and where: `circled the top right of the frame at 0:21.40 (x 55%–95%, y 10%–40% of the frame)`
   or `marked 0:18.60–0:25.09 (6.49 s; sound averages 37% …)`. A `frame:` line is the frame with their stroke on
   it: read that image only when the note is about how something looks. The block's first line gives the file's path

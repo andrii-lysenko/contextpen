@@ -21,8 +21,11 @@
  * notice's way through, and marks the hub gives back waiting again. And where marks sit as the page changes under
  * them: never making it wider, so a phone keeps its dock on the screen, ink fitted to an anchor that narrowed, what
  * scrolls under a sticky header going under it, and a viewer's notes kept to its stage; Copy as Markdown naming a live
- * board's dev server, and a canvas's change sent to a page saying where those go. Runs Chrome headless through
- * playwright-core; skipped where there's no Chrome.
+ * board's dev server, and a canvas's change sent to a page saying where those go. And a page that has ways of its
+ * own: a key left to what the person is using there (a field in a closed shadow root, a grid), the layer put back when
+ * the page clears its document of what it didn't render, and a site that changes its page without loading it, where a
+ * mark stays with the page it was made on. Runs Chrome headless through playwright-core; skipped where there's no
+ * Chrome.
  */
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -52,7 +55,7 @@ try {
 
 let hub = null;
 let browser = null;
-let why = chromium ? null : "playwright-core isn't installed (npm install)";
+let why = chromium ? null : "playwright-core isn't installed (npm install --prefix test)";
 
 const call = async (path, body, method = body ? "POST" : "GET") => {
 	const response = await fetch(`${HUB}${path}`, {
@@ -3158,4 +3161,591 @@ test("a canvas's change sent to a page that isn't a canvas says where those go; 
 	assert.notEqual(other.data.ok, true);
 	assert.match(other.data.error ?? "", /juggle/);
 	await page.close();
+});
+
+const RENDERED = `<h1 id="title">Pricing</h1><p class="plan" style="width:300px">Solo, 12 a month</p><p class="team" style="width:300px">Team, 40 a month</p>`;
+
+/**
+ * What React 19 does to a document it hydrates when the server's markup doesn't match (clearContainerSparingly in
+ * react-dom): out of <html>, <head> and <body> goes everything but those three, scripts, styles and style sheets, one
+ * removeChild each. Then it renders the page itself. No React here: the test does the same to the document.
+ */
+const clearAsReactDoes = (page, rendered = RENDERED) =>
+	page.evaluate((rendered) => {
+		const clear = (container) => {
+			for (const node of [...container.childNodes]) {
+				if (node.nodeType === Node.DOCUMENT_TYPE_NODE) continue;
+				if (/^(HTML|HEAD|BODY)$/.test(node.nodeName)) clear(node);
+				else if (!/^(SCRIPT|STYLE)$/.test(node.nodeName) && !(node.nodeName === "LINK" && node.rel.toLowerCase() === "stylesheet")) container.removeChild(node);
+			}
+		};
+		clear(document);
+		document.body.insertAdjacentHTML("afterbegin", rendered);
+	}, rendered);
+
+/** The layer as the page has it: whether it's on the page, and what it shows there. */
+const layerNow = (page) =>
+	page.evaluate(() => {
+		const host = window.theLayer ?? document.querySelector("contextpen-layer");
+		const ink = window.theInk ?? document.querySelector('svg[data-contextpen="ink"]');
+		const shows = (element) => Boolean(element) && element.getBoundingClientRect().width > 0;
+		return {
+			on: host?.parentNode === document.documentElement && ink?.parentNode === document.documentElement,
+			same: document.querySelectorAll("contextpen-layer").length === 1 && document.querySelector("contextpen-layer") === host,
+			marks: window.__contextpen.state.marks.size,
+			numbers: [...host.shadowRoot.querySelectorAll(".badge")].filter(shows).length,
+			strokes: [...ink.querySelectorAll("g[data-mark]")].filter(shows).length,
+			dock: shows(host.shadowRoot.querySelector(".dock")),
+			rows: [...host.shadowRoot.querySelectorAll(".tray li")].filter(shows).length,
+			tool: window.__contextpen.state.tool,
+		};
+	});
+
+test("a page that clears its document of what it didn't render (React, hydrating one that didn't match) gets the layer back as it was: the marks, the dock, the open list, and a Send that still sends", { timeout: 90_000 }, async (t) => {
+	if (why) return t.skip(why);
+	const { page, board } = await openPage("layer-back", `<!doctype html><html><head><title>Hydrated</title><style>body { font: 16px system-ui; padding: 40px }</style></head><body>${RENDERED}</body></html>`);
+	const sends = async () => (await call("/api/inbox", { cwd: CWD })).data.sends.filter((send) => send.board === board.id);
+	/** How far the ink of a mark is from the thing it's on, as the page shows both now. */
+	const inkOff = (id, selector) =>
+		page.evaluate(
+			([id, selector]) => {
+				const ink = document.querySelector(`svg[data-contextpen="ink"] g[data-mark="${id}"]`)?.getBoundingClientRect();
+				const on = document.querySelector(selector).getBoundingClientRect();
+				return ink ? Math.max(Math.abs(ink.left - on.left), Math.abs(ink.top - on.top), Math.abs(ink.right - on.right), Math.abs(ink.bottom - on.bottom)) : Infinity;
+			},
+			[id, selector]
+		);
+	try {
+		await call("/api/inbox", { cwd: CWD });
+		const first = await boxElement(page, "#title");
+		await page.keyboard.press("Escape");
+		const second = await boxElement(page, ".plan");
+		await page.keyboard.press("Escape");
+		await until(async () => (await call(`/api/marks?board=${board.id}`)).data.marks.length === 2, "both marks at the hub");
+		await page.locator('.dock [data-action="tray"]').click();
+		await page.locator(".dock span.send.framed.ready", { hasText: "Send 2" }).waitFor();
+		await page.locator(".tray .go.framed.ready").nth(1).waitFor();
+		await page.evaluate(() => {
+			window.theLayer = document.querySelector("contextpen-layer");
+			window.theInk = document.querySelector('svg[data-contextpen="ink"]');
+		});
+		const before = await layerNow(page);
+		assert.deepEqual(before, { on: true, same: true, marks: 2, numbers: 2, strokes: 2, dock: true, rows: 2, tool: "pointer" });
+		const near = await inkOff(first.id, "#title");
+		assert.ok(near < 40, `the ink is round the title (${near})`);
+
+		// The document cleared and rendered again: the layer went with what the page didn't own.
+		await clearAsReactDoes(page);
+		await page.waitForFunction(() => window.theLayer.isConnected && window.theInk.isConnected, null, { timeout: 5_000 }).catch(() => {});
+		assert.deepEqual(await layerNow(page), before, "the layer is back as it was");
+		// The marks are on what the page rendered in place of what they were made on.
+		await until(async () => Math.abs((await inkOff(first.id, "#title")) - near) < 2, "the first mark's ink round the title again");
+		await until(async () => (await inkOff(second.id, ".plan")) < 40, "the second mark's ink round its paragraph again");
+
+		// Its frames loaded again when it was moved: Send is ready once more, in the dock and in the list, and sends.
+		await page.locator(".tray .go.framed.ready").nth(1).waitFor();
+		await page.locator(".tray li", { hasText: "Solo, 12 a month" }).locator(".go.framed.ready").click();
+		await until(async () => (await sends()).length === 1, "the row's Send at the hub");
+		assert.deepEqual((await sends())[0].ids, [second.id]);
+		const one = await call("/api/marks/take", { board: board.id, send: (await sends())[0].id, ids: [second.id], willAck: true });
+		assert.equal(one.data.count, 1);
+		await call("/api/marks/ack", { lease: one.data.lease, via: "send" });
+		const dock = page.locator(".dock span.send.framed.ready", { hasText: "Send 1" });
+		await dock.click();
+		await until(async () => (await sends()).length === 1, "the dock's Send at the hub");
+		const rest = await call("/api/marks/take", { board: board.id, send: (await sends())[0].id, willAck: true });
+		assert.equal(rest.data.count, 1, JSON.stringify(rest.data));
+		await call("/api/marks/ack", { lease: rest.data.lease, via: "send" });
+
+		// A page that builds a whole new <html> (an older React did, on the same mismatch): the layer goes onto that one.
+		await page.evaluate((rendered) => {
+			document.removeChild(document.documentElement);
+			const html = document.createElement("html");
+			html.innerHTML = `<head><title>Hydrated</title><style>body { font: 16px system-ui; padding: 40px }</style></head><body>${rendered}</body>`;
+			document.append(html);
+		}, RENDERED);
+		await page.waitForFunction(() => window.theLayer.isConnected && window.theInk.isConnected, null, { timeout: 5_000 }).catch(() => {});
+		assert.deepEqual(await layerNow(page), before, "the layer is on the new <html>, as it was");
+		await until(async () => (await inkOff(first.id, "#title")) < 40, "the first mark's ink round the new title");
+		// What the page grows by from now on is followed too, once the marks have been placed on it: the ink moves down
+		// with the title.
+		await new Promise((done) => setTimeout(done, 600));
+		await page.evaluate(() => document.body.insertAdjacentHTML("afterbegin", '<div style="height:120px">A banner</div>'));
+		await until(async () => (await inkOff(first.id, "#title")) < 40, "the ink follows the new page as it changes", 3_000);
+	} finally {
+		await page.close();
+	}
+});
+
+test("a page that takes the layer off again and again isn't fought: it's put back later and later, and stays once the page lets it", { timeout: 90_000 }, async (t) => {
+	if (why) return t.skip(why);
+	const { page } = await openPage("layer-fought", `<!doctype html><html><head><title>Fought</title></head><body style="font:16px system-ui;padding:40px">${RENDERED}</body></html>`);
+	try {
+		const first = await boxElement(page, "#title");
+		await page.keyboard.press("Escape");
+		// The page removes the layer whenever it finds it under <html>, the moment it's put there.
+		await page.evaluate(() => {
+			window.theLayer = document.querySelector("contextpen-layer");
+			window.theInk = document.querySelector('svg[data-contextpen="ink"]');
+			window.puts = [];
+			window.guard = new MutationObserver(() => {
+				if (!window.theLayer.isConnected) return;
+				window.puts.push(performance.now());
+				window.theLayer.remove();
+				window.theInk.remove();
+			});
+			window.guard.observe(document.documentElement, { childList: true });
+			window.theLayer.remove();
+			window.theInk.remove();
+		});
+		await new Promise((done) => setTimeout(done, 1_300));
+		// Still answering (no loop of putting back and taking off), and the tries come further and further apart.
+		const puts = await page.evaluate(() => window.puts);
+		assert.ok(puts.length >= 3 && puts.length <= 5, `put back a few times in the first second or so, not in a loop: ${puts.length}`);
+		const gaps = puts.slice(1).map((at, index) => at - puts[index]);
+		assert.ok(gaps.at(-1) >= 200 && gaps.at(-1) > gaps[0], `each try waits longer than the one before: ${gaps.map(Math.round)}`);
+		// While it's off the page, the kit takes no key: X would clear marks nobody can see.
+		assert.equal(await page.evaluate(() => window.theLayer.isConnected), false);
+		await page.keyboard.press("x");
+		assert.equal(await page.evaluate(() => window.__contextpen.state.marks.size), 1, "X with the layer off the page cleared nothing");
+
+		// The page lets it be: the next try stays, with the mark.
+		await page.evaluate(() => window.guard.disconnect());
+		await page.waitForFunction(() => window.theLayer.isConnected && window.theInk.isConnected, null, { timeout: 10_000, polling: 100 });
+		const now = await layerNow(page);
+		assert.deepEqual({ on: now.on, same: now.same, marks: now.marks, numbers: now.numbers, strokes: now.strokes, dock: now.dock }, { on: true, same: true, marks: 1, numbers: 1, strokes: 1, dock: true });
+		assert.equal(await page.evaluate((id) => window.__contextpen.state.marks.has(id), first.id), true);
+		await page.keyboard.press("x");
+		assert.equal(await page.evaluate(() => window.__contextpen.state.marks.size), 0, "and X is the kit's again");
+	} finally {
+		await page.close();
+	}
+});
+
+/** Things of a page's own that take keys, and things that don't; every key the page gets is listed in `heard`. */
+const KEYED = `<!doctype html><html><head><title>Keys of the page's own</title></head><body style="font:16px system-ui;padding:40px">
+	<h1 id="title">Keys</h1>
+	<p><button id="plain" style="font:inherit">A button</button> <a id="link" href="#here">A link</a> <span id="tab" role="tab" tabindex="0">A tab</span> <x-press id="press" role="button" tabindex="0">A button of the page's own make</x-press></p>
+	<p><x-field id="custom"></x-field> <span id="closed" style="display:inline-block"></span> <span id="open" style="display:inline-block"></span></p>
+	<div id="grid" tabindex="0" style="width:300px;padding:8px;border:1px solid #ccc">A grid that takes keys</div>
+	<ul role="menu" style="list-style:none;padding:0"><li><button id="item" role="menuitem" tabindex="-1" style="font:inherit">Rename</button></li></ul>
+	<canvas id="game" tabindex="-1" width="120" height="40" style="border:1px solid #ccc"></canvas>
+	<main id="main" tabindex="-1"><p id="words" style="width:300px">Words in the page's main part</p></main>
+	<script>
+		window.fields = {};
+		for (const [id, mode] of [["custom", "closed"], ["closed", "closed"]]) {
+			const shadow = document.getElementById(id).attachShadow({ mode });
+			shadow.innerHTML = '<input style="font:inherit;width:160px">';
+			window.fields[id] = shadow.querySelector("input");
+		}
+		document.getElementById("open").attachShadow({ mode: "open" }).innerHTML = '<div tabindex="0" style="padding:8px;border:1px solid #ccc">In an open root</div>';
+		window.heard = [];
+		document.addEventListener("keydown", (event) => window.heard.push(event.key + (event.defaultPrevented ? "!" : "")));
+	</script></body></html>`;
+
+test("a bare key is the page's while the person is in something of the page's that takes keys: a closed shadow root, a custom element, what the page put in the tab order, a menu, a focusable canvas; a button, a link or the page itself leaves it the kit's", { timeout: 60_000 }, async (t) => {
+	if (why) return t.skip(why);
+	const { page } = await openPage("page-keys", KEYED);
+	const marks = () => page.evaluate(() => window.__contextpen.state.marks.size);
+	const tool = () => page.evaluate(() => window.__contextpen.state.tool);
+	const heard = () => page.evaluate(() => window.heard.splice(0));
+	/** A click in the middle of something of the page's, as the person would to use it. */
+	const clickOn = async (selector) => {
+		const box = await page.locator(selector).boundingBox();
+		await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+	};
+	try {
+		await boxElement(page, "#title");
+		await page.keyboard.press("Escape");
+		assert.equal(await marks(), 1);
+		await heard();
+
+		// A field in a closed shadow root: the kit sees only its host, a custom element or not. The letters are typed.
+		for (const id of ["custom", "closed"]) {
+			await clickOn(`#${id}`);
+			assert.equal(await page.evaluate((id) => document.activeElement.id, id), id, `the focus is in #${id}`);
+			for (const key of ["x", "p", "d", "h", "1", "?"]) await page.keyboard.press(key);
+			assert.equal(await marks(), 1, `X in #${id}'s field cleared nothing`);
+			assert.equal(await tool(), "pointer", `P and 1 in #${id}'s field picked no tool`);
+			assert.equal(await page.locator("section.keys").isHidden(), true, `? in #${id}'s field opened no keys card`);
+			assert.equal(await page.evaluate((id) => window.fields[id].value, id), "xpdh1?", `#${id}'s field has what was typed`);
+			assert.deepEqual(await heard(), ["x", "p", "d", "h", "1", "?"], "the page heard them, not prevented");
+		}
+		// Its own undo, too: the kit's would take the mark back.
+		await page.keyboard.press(process.platform === "darwin" ? "Meta+z" : "Control+z");
+		assert.equal(await marks(), 1, "⌘Z in the field is the field's");
+		await heard();
+
+		// What the page put in the tab order, here or in an open shadow root, a menu's item, and a canvas made to take the
+		// keyboard: each is the page's to work with keys.
+		const theirs = [
+			["#grid", () => clickOn("#grid")],
+			["#open", () => clickOn("#open")],
+			["#item", () => page.evaluate(() => document.getElementById("item").focus())],
+			["#game", () => clickOn("#game")],
+		];
+		for (const [what, focus] of theirs) {
+			await focus();
+			await page.keyboard.press("x");
+			await page.keyboard.press("p");
+			assert.equal(await marks(), 1, `X on ${what} cleared nothing`);
+			assert.equal(await tool(), "pointer", `P on ${what} picked no tool`);
+			assert.deepEqual(await heard(), ["x", "p"], `the page heard the keys on ${what}, not prevented`);
+		}
+
+		// A button, a link, a tab, a custom element that says it's a button, or a part of the page that only takes the
+		// focus (a skip link's target): none of them has a use for a letter, so the kit's shortcuts go on working after
+		// a click on one.
+		const ours = [
+			["#plain", () => clickOn("#plain")],
+			["#link", () => page.evaluate(() => document.getElementById("link").focus())],
+			["#tab", () => clickOn("#tab")],
+			["#press", () => clickOn("#press")],
+			["#main", () => clickOn("#words")],
+		];
+		for (const [what, focus] of ours) {
+			await focus();
+			assert.equal(await page.evaluate(() => document.activeElement.id), what.slice(1), `the focus is on ${what}`);
+			await page.keyboard.press("p");
+			assert.equal(await tool(), "pen", `P with the focus on ${what} is the pen`);
+			await page.keyboard.press("v");
+			assert.equal(await tool(), "pointer");
+			assert.deepEqual(await heard(), [], `the page didn't hear the kit's keys on ${what}`);
+		}
+
+		// A page being edited as a whole (design mode) has every key.
+		await page.evaluate(() => (document.designMode = "on"));
+		await clickOn("#words");
+		await page.keyboard.press("x");
+		assert.equal(await marks(), 1, "X in a page in design mode cleared nothing");
+		await page.evaluate(() => (document.designMode = "off"));
+
+		// And with the keyboard on the page itself, X is the kit's as ever.
+		await page.evaluate(() => document.activeElement?.blur());
+		await heard();
+		await page.keyboard.press("x");
+		assert.equal(await marks(), 0, "X on the page itself clears it");
+		assert.deepEqual(await heard(), [], "and the page didn't hear that one");
+	} finally {
+		await page.close();
+	}
+});
+
+/**
+ * A site that changes its page without loading it: a bar that stays, and a part rendered for the address. Its pages
+ * have the same shape, so a selector made on one names another's button too. `go(path)` goes there as a router does
+ * (the address pushed, then the page rendered); `go(path, "keep")` keeps the elements and changes what they say, as a
+ * framework does where two pages share a shape. A #fragment is a page of its own only as #/team.
+ */
+const ROUTED = `<!doctype html><html><head><title>Shop</title><style>body { margin: 0; font: 16px system-ui } nav { padding: 12px 40px; border-bottom: 1px solid #ccc } main { padding: 40px }</style></head><body>
+	<nav><a href="/">Home</a> <a href="/pricing">Pricing</a> <b id="brand">Acme shop</b></nav>
+	<main id="app"></main>
+	<script>
+		const pages = {
+			"/": '<h1 id="pricing">Welcome</h1><p><button class="cta">Book a free trial</button></p>',
+			"/pricing": '<h1>Pricing</h1><p><button class="cta">Contact sales</button></p>',
+			"/#/team": '<h1>The team</h1><p><button class="cta">Meet them</button></p>',
+		};
+		const app = document.getElementById("app");
+		const where = () => location.pathname + (/^#[!/]/.test(location.hash) ? location.hash : "");
+		let shown = null;
+		window.render = (how) => {
+			shown = where();
+			const html = pages[shown] ?? "<h1>Nothing here</h1><p><button class='cta'>Go home</button></p>";
+			if (how !== "keep") return void (app.innerHTML = html);
+			const fresh = document.createElement("div");
+			fresh.innerHTML = html;
+			for (const name of ["h1", ".cta"]) app.querySelector(name).textContent = fresh.querySelector(name).textContent;
+		};
+		window.go = (path, how) => {
+			history.pushState({}, "", path);
+			window.render(how);
+		};
+		const moved = () => {
+			if (where() !== shown) window.render();
+		};
+		addEventListener("popstate", moved);
+		addEventListener("hashchange", moved);
+		window.render();
+	</script></body></html>`;
+
+/** The routed site, on a port of its own: every address of it answers the same page. */
+const routedSite = async () => {
+	const site = createServer((req, res) => {
+		res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+		res.end(ROUTED);
+	});
+	await new Promise((ready) => site.listen(0, "::", ready));
+	return site;
+};
+
+/** How a mark shows on the page now: its ink, its number, and how far its ink is from a thing of the page's. */
+const markOnPage = (page, id, selector = null) =>
+	page.evaluate(
+		([id, selector]) => {
+			const entry = window.__contextpen.state.marks.get(id);
+			if (!entry) return null;
+			const ink = entry.group?.isConnected && entry.group.style.display !== "none" ? entry.group.getBoundingClientRect() : null;
+			const on = selector ? document.querySelector(selector)?.getBoundingClientRect() : null;
+			return {
+				ink: Boolean(ink && ink.width > 0),
+				number: Boolean(entry.badge) && getComputedStyle(entry.badge).visibility !== "hidden",
+				...(selector ? { off: ink && on ? Math.round(Math.max(Math.abs(ink.left - on.left), Math.abs(ink.top - on.top), Math.abs(ink.right - on.right), Math.abs(ink.bottom - on.bottom))) : null } : {}),
+			};
+		},
+		[id, selector]
+	);
+const OFF_PAGE = { ink: false, number: false };
+/** Whether a mark shows round a thing of the page's: its ink and its number, the ink within a stroke's width of it. */
+const showsOn = async (page, id, selector) => {
+	const now = await markOnPage(page, id, selector);
+	return Boolean(now?.ink && now.number && now.off !== null && now.off < 30);
+};
+const escape = (page) => page.keyboard.press("Escape");
+
+test("on a site that changes its page without loading, a mark stays with the page it was made on: off the site's other pages, listed, back when the person is, and Claude reads which page", { timeout: 120_000 }, async (t) => {
+	if (why) return t.skip(why);
+	const site = await routedSite();
+	const port = site.address().port;
+	const cwd = join(HOME, "routed");
+	mkdirSync(cwd, { recursive: true });
+	const page = await browser.newPage({ viewport: { width: 1000, height: 700 } });
+	try {
+		const { data: board } = await call("/api/boards", { target: `http://localhost:${port}/`, cwd });
+		assert.equal(board.live, true);
+		await page.goto(board.open);
+		await page.locator(".dock").waitFor();
+		await connected(board.id);
+		assert.equal(await page.evaluate(() => typeof window.navigation?.addEventListener), "function", "this browser says when its address changes");
+
+		// On the home page the person boxes its button and the bar's name, and Claude circles the button.
+		const home = await boxElement(page, ".cta");
+		await escape(page);
+		const bar = await boxElement(page, "#brand");
+		await escape(page);
+		const ref = await page.evaluate(() => window.__contextpen.describe(document.querySelector(".cta")).ref);
+		const drawn = await call("/api/command", { board: board.id, cmd: { type: "draw", kind: "circle", target: ref } });
+		assert.equal(drawn.data.ok, true, JSON.stringify(drawn.data));
+		const claude = drawn.data.mark.id;
+		const kept = async () => (await call(`/api/marks?board=${board.id}&status=all&author=all`)).data.marks;
+		await until(async () => (await kept()).length === 3, "the three marks at the hub");
+		assert.deepEqual(
+			(await kept()).map((mark) => mark.page),
+			["/", "/", "/"],
+			"each mark keeps the page it was made on, as a path of the site"
+		);
+		assert.equal(await showsOn(page, home.id, ".cta"), true);
+
+		// To the pricing page, as a router goes there. Its button has the home page's selector: the marks made on the home
+		// page's aren't on it, now or once the page is laid out again. The bar is the same bar: its mark stays.
+		await page.evaluate(() => window.go("/pricing"));
+		await until(async () => JSON.stringify(await markOnPage(page, home.id)) === JSON.stringify(OFF_PAGE), "the home page's mark to go off the pricing page", 3_000);
+		await until(async () => JSON.stringify(await markOnPage(page, claude)) === JSON.stringify(OFF_PAGE), "Claude's mark to go off it too", 3_000);
+		await page.setViewportSize({ width: 1010, height: 700 });
+		await page.evaluate(() => window.__contextpen.relayout());
+		await new Promise((done) => setTimeout(done, 700));
+		assert.deepEqual(await markOnPage(page, home.id), OFF_PAGE, "still off it after a layout");
+		assert.deepEqual(await markOnPage(page, claude), OFF_PAGE);
+		assert.equal(await showsOn(page, bar.id, "#brand"), true, "the bar's mark stays on the bar");
+		// They're listed, with where they are.
+		await page.locator('.dock [data-action="tray"]').click();
+		assert.match(await page.locator(".tray li", { hasText: "Book a free trial" }).first().locator(".state").textContent(), /on another page: \/$/);
+		assert.doesNotMatch(await page.locator(".tray li", { hasText: "Acme shop" }).locator(".state").textContent(), /another page/);
+		await page.locator('.dock [data-action="tray"]').click();
+		// Claude can't draw on one by its number here, and reads that it's elsewhere.
+		const onIt = await call("/api/command", { board: board.id, cmd: { type: "draw", kind: "circle", target: `#${home.n}` } });
+		assert.notEqual(onIt.data.ok, true);
+		assert.match(onIt.data.error ?? "", /on another page of the site \(\/\)/);
+		const read = await call("/api/command", { board: board.id, cmd: { type: "outline" } });
+		assert.match(read.data.text, new RegExp(`- #${home.n} \\(theirs\\) [^\\n]*\\(on another page of the site: /\\)`));
+		assert.doesNotMatch(read.data.text, new RegExp(`- #${bar.n} \\(theirs\\) [^\\n]*another page`));
+
+		// A mark made here is this page's.
+		const pricing = await boxElement(page, ".cta");
+		await escape(page);
+		await until(async () => (await kept()).some((mark) => mark.id === pricing.id), "the pricing page's mark at the hub");
+		assert.equal((await kept()).find((mark) => mark.id === pricing.id).page, "/pricing");
+
+		// Back, by the browser's own button: the home page's marks are on its button again, and the pricing page's is off.
+		await page.evaluate(() => history.back());
+		await until(async () => (await showsOn(page, home.id, ".cta")) && (await showsOn(page, claude, ".cta")), "the home page's marks back on its button", 4_000);
+		await until(async () => JSON.stringify(await markOnPage(page, pricing.id)) === JSON.stringify(OFF_PAGE), "the pricing page's mark to go off the home page", 3_000);
+		assert.equal(await page.evaluate(() => document.querySelector(".cta").textContent), "Book a free trial");
+
+		// A site that keeps its elements from page to page and changes what they say: the same button, another thing.
+		await page.evaluate(() => window.go("/pricing", "keep"));
+		await until(async () => JSON.stringify(await markOnPage(page, home.id)) === JSON.stringify(OFF_PAGE), "the home page's mark to go off the button once it says something else", 3_000);
+		await until(async () => showsOn(page, pricing.id, ".cta"), "the pricing page's mark back on its button", 4_000);
+		assert.equal(await showsOn(page, bar.id, "#brand"), true);
+		await page.evaluate(() => history.back());
+		await until(async () => showsOn(page, home.id, ".cta"), "the home page's mark back again", 4_000);
+
+		// A place in the page (#pricing) isn't another page: the marks stay. A page named after the # (#/team) is.
+		await page.evaluate(() => (location.hash = "#pricing"));
+		await new Promise((done) => setTimeout(done, 900));
+		assert.equal(new URL(page.url()).hash, "#pricing");
+		assert.equal(await showsOn(page, home.id, ".cta"), true, "a jump to a place in the page keeps its marks");
+		assert.equal(await showsOn(page, claude, ".cta"), true);
+		await page.evaluate(() => (location.hash = "#/team"));
+		await until(async () => JSON.stringify(await markOnPage(page, home.id)) === JSON.stringify(OFF_PAGE), "the home page's mark to go off the team's page", 3_000);
+		await page.evaluate(() => history.back());
+		await until(async () => showsOn(page, home.id, ".cta"), "the home page's mark back from the team's page", 4_000);
+
+		// What Claude reads: the board's address, and under the one mark made elsewhere on the site, where. By the dev
+		// server's own address, never the port that shows it.
+		const text = await marksText(board);
+		assert.ok(text.includes(`(http://localhost:${port}/)`), text);
+		assert.equal(text.split("made on:").length - 1, 1, text);
+		assert.match(text, new RegExp(`boxed the button "Contact sales"[^\\n]*\\n   made on: http://localhost:${port}/pricing\\n`));
+		assert.doesNotMatch(text, new RegExp(`:${new URL(board.open).port}(?!\\d)`));
+
+		// The pricing page loaded afresh: only its own mark is drawn, on its button. The others, the bar's among them (a
+		// selector alone can't say it's the same bar), wait in the list for their page.
+		await page.evaluate(() => window.go("/pricing"));
+		await page.reload();
+		await page.locator(".dock").waitFor();
+		await connected(board.id);
+		await until(async () => showsOn(page, pricing.id, ".cta"), "the pricing page's mark drawn on its button");
+		await page.evaluate(() => window.__contextpen.relayout());
+		await new Promise((done) => setTimeout(done, 700));
+		for (const id of [home.id, claude, bar.id]) assert.deepEqual(await markOnPage(page, id), OFF_PAGE, "a mark of another page isn't drawn on this one");
+		assert.equal(await page.evaluate(() => window.__contextpen.state.marks.size), 4, "and all four are kept");
+		// Home by the site's own way there: its marks are drawn, Claude's too.
+		await page.evaluate(() => window.go("/"));
+		await until(async () => (await showsOn(page, home.id, ".cta")) && (await showsOn(page, claude, ".cta")) && (await showsOn(page, bar.id, "#brand")), "the home page's marks drawn when the person is back", 5_000);
+		assert.deepEqual(await markOnPage(page, pricing.id), OFF_PAGE);
+	} finally {
+		await page.close();
+		site.close();
+	}
+});
+
+test("where the browser doesn't say that the address changed, the kit sees it soon after; a mark kept before marks knew their page shows as it did", { timeout: 90_000 }, async (t) => {
+	if (why) return t.skip(why);
+	const site = await routedSite();
+	const port = site.address().port;
+	const cwd = join(HOME, "routed-quietly");
+	mkdirSync(cwd, { recursive: true });
+	const page = await browser.newPage({ viewport: { width: 1000, height: 700 } });
+	// A browser without the Navigation API: a pushState there makes no event at all.
+	await page.addInitScript(() => Object.defineProperty(window, "navigation", { value: undefined, configurable: true }));
+	try {
+		const { data: board } = await call("/api/boards", { target: `http://localhost:${port}/`, cwd });
+		await page.goto(board.open);
+		await page.locator(".dock").waitFor();
+		await connected(board.id);
+		assert.equal(await page.evaluate(() => window.navigation), undefined);
+		const home = await boxElement(page, ".cta");
+		await escape(page);
+		await until(async () => (await call(`/api/marks?board=${board.id}`)).data.marks.some((mark) => mark.id === home.id), "the mark at the hub");
+		// A mark as the hub kept them before: the same one, with no page of its own.
+		const { page: _page, id: _id, n: _n, ...older } = (await call(`/api/marks?board=${board.id}`)).data.marks[0];
+		const posted = await fetch(`${HUB}/api/marks`, {
+			method: "POST",
+			headers: { "content-type": "application/json", origin: `http://localhost:${PORT}` },
+			body: JSON.stringify({ ...older, id: "m_older0001", board: board.id }),
+		});
+		assert.equal(posted.status, 200, await posted.clone().text());
+		await until(async () => showsOn(page, "m_older0001", ".cta"), "the older mark drawn");
+
+		await page.evaluate(() => window.go("/pricing"));
+		await until(async () => JSON.stringify(await markOnPage(page, home.id)) === JSON.stringify(OFF_PAGE), "the home page's mark to go off the pricing page", 3_000);
+		await page.evaluate(() => window.__contextpen.relayout());
+		await new Promise((done) => setTimeout(done, 700));
+		assert.deepEqual(await markOnPage(page, home.id), OFF_PAGE);
+		// The older one has no page to be kept to: it's found by its selector, as it always was.
+		assert.equal(await showsOn(page, "m_older0001", ".cta"), true, "a mark with no page of its own shows as before");
+		await page.evaluate(() => history.back());
+		await until(async () => showsOn(page, home.id, ".cta"), "the home page's mark back on its button", 4_000);
+	} finally {
+		await page.close();
+		site.close();
+	}
+});
+
+test("the page a mark was made on is the site's own, never an address of the hub's: a site shown with its scripts on a host of the hub's, and one shown through the hub without them", { timeout: 90_000 }, async (t) => {
+	if (why) return t.skip(why);
+	const site = await routedSite();
+	const port = site.address().port;
+	const asked = `http://[::ffff:127.0.0.1]:${port}`;
+	const page = await browser.newPage({ viewport: { width: 1000, height: 700 } });
+	const plain = await browser.newPage({ viewport: { width: 1000, height: 700 } });
+	try {
+		// With its scripts, on a host name of the hub's (cp-b-….localhost), opened at its pricing page.
+		const { data: remote } = await call("/api/boards", { target: `${asked}/pricing`, cwd: join(HOME, "routed-far"), scripts: true });
+		assert.equal(remote.remote, true);
+		// The site's own address, as the hub writes it.
+		const own = new URL(remote.page).origin;
+		assert.equal(new URL(own).port, String(port));
+		assert.match(new URL(remote.open).hostname, /^cp-b-[a-z0-9-]+\.localhost$/);
+		await page.goto(remote.open);
+		await page.locator(".dock").waitFor();
+		await connected(remote.id);
+		const there = await boxElement(page, ".cta");
+		await escape(page);
+		await page.evaluate(() => window.go("/"));
+		const home = await boxElement(page, ".cta");
+		await escape(page);
+		const kept = async () => (await call(`/api/marks?board=${remote.id}`)).data.marks;
+		await until(async () => (await kept()).length === 2, "both marks at the hub");
+		assert.deepEqual(
+			(await kept()).map((mark) => [mark.id, mark.page]),
+			[
+				[there.id, "/pricing"],
+				[home.id, "/"],
+			]
+		);
+		const text = await marksText(remote);
+		assert.ok(text.includes(`(${own}/pricing)`), text);
+		assert.equal(text.split("made on:").length - 1, 1, text);
+		assert.match(text, new RegExp(`boxed the button "Book a free trial"[^\\n]*\\n   made on: ${own.replace(/[.[\]]/g, "\\$&")}/\\n`));
+		assert.doesNotMatch(text, /cp-b-|localhost/);
+
+		// Without its scripts, through the hub: one page, at one address. A mark there has no page but the board's.
+		const { data: shown } = await call("/api/boards", { target: `${asked}/pricing`, cwd: join(HOME, "routed-plain") });
+		assert.equal(shown.proxied, true);
+		await plain.goto(shown.open);
+		await plain.locator(".dock").waitFor();
+		await connected(shown.id);
+		const brand = await boxElement(plain, "#brand");
+		await until(async () => (await call(`/api/marks?board=${shown.id}`)).data.marks.some((mark) => mark.id === brand.id), "the mark at the hub");
+		assert.equal((await call(`/api/marks?board=${shown.id}`)).data.marks[0].page, undefined);
+		const said = await marksText(shown);
+		assert.ok(said.includes(`(${own}/pricing)`), said);
+		assert.doesNotMatch(said, /made on:/);
+	} finally {
+		await page.close();
+		await plain.close();
+		site.close();
+	}
+});
+
+test("a page Claude made keeps its marks from version to version: ?v= picks a version, and is no part of the page a mark is on", { timeout: 60_000 }, async (t) => {
+	if (why) return t.skip(why);
+	const { page, board } = await openPage("versions-marked", `<!doctype html><title>Options</title><body style="font:16px system-ui;padding:40px"><h1 id="title">Option A</h1></body>`);
+	try {
+		const mark = await boxElement(page, "#title");
+		await escape(page);
+		await until(async () => (await call(`/api/marks?board=${board.id}`)).data.marks.some((one) => one.id === mark.id), "the mark at the hub");
+		assert.equal((await call(`/api/marks?board=${board.id}`)).data.marks[0].page, new URL(board.open).pathname);
+		// Changed: the page loads again as version 2, with its mark. Version 1, asked for by ?v=1, has it too.
+		writeFileSync(join(CWD, "versions-marked", "index.html"), `<!doctype html><title>Options</title><body style="font:16px system-ui;padding:40px"><h1 id="title">Option B</h1></body>`);
+		await page.locator(".versions span", { hasText: "Version 2 of 2" }).waitFor();
+		await until(async () => showsOn(page, mark.id, "#title"), "the mark drawn on version 2");
+		await page.locator(".versions button", { hasText: "‹" }).click();
+		await page.waitForFunction(() => document.querySelector("h1")?.textContent === "Option A" && Boolean(window.__contextpen));
+		assert.match(page.url(), /\?v=1$/);
+		await until(async () => showsOn(page, mark.id, "#title"), "the mark drawn on version 1");
+		// A mark made on the earlier version is the page's as well, and shows on the latest.
+		const earlier = await boxElement(page, "#title");
+		await escape(page);
+		await until(async () => (await call(`/api/marks?board=${board.id}`)).data.marks.some((one) => one.id === earlier.id), "the earlier version's mark at the hub");
+		assert.equal((await call(`/api/marks?board=${board.id}`)).data.marks.find((one) => one.id === earlier.id).page, new URL(board.open).pathname);
+		await page.locator(".versions button", { hasText: "Latest" }).click();
+		await page.waitForFunction(() => document.querySelector("h1")?.textContent === "Option B" && Boolean(window.__contextpen));
+		await until(async () => (await showsOn(page, mark.id, "#title")) && (await showsOn(page, earlier.id, "#title")), "both marks drawn on the latest version");
+		assert.doesNotMatch(await marksText(board), /made on:/);
+	} finally {
+		await page.close();
+	}
 });

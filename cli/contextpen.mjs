@@ -61,6 +61,13 @@ import { fileURLToPath } from "node:url";
 import { dataHome, DEFAULT_PORT, displayHome, SERVICE, VERSION } from "../hub/paths.mjs";
 import { parseTarget as parseNamed } from "../web/engine.js";
 
+// The hub and this command need Node.js 20. Said here, by the one that knows, before an older one trips over
+// something it doesn't have and prints a stack instead.
+if (Number(process.versions.node.split(".")[0]) < 20) {
+	process.stderr.write(`ContextPen needs Node.js 20 or later: this is ${process.version} (${process.execPath}).\n`);
+	process.exit(1);
+}
+
 const HOME = dataHome();
 const HUB = process.env.CONTEXTPEN_URL ?? `http://127.0.0.1:${process.env.CONTEXTPEN_PORT ?? DEFAULT_PORT}`;
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -105,17 +112,45 @@ const call = async (path, { method = "GET", body, timeoutMs = 20_000 } = {}) => 
 	return { ok: response.ok, status: response.status, data };
 };
 
-/** The hub that answers, if one does: its version and where it keeps things. */
-const health = async () => {
+/** Whether nothing listens where a request went: the connection was refused. */
+const refused = (error) => [error?.cause, ...(error?.cause?.errors ?? [])].some((cause) => cause?.code === "ECONNREFUSED");
+
+/**
+ * Who answers where the hub should: the hub (with its version and where it keeps things), or another program that
+ * has its port. Neither when nobody does (the connection is refused), and when a request ran out of time: that's a
+ * busy hub or a silent stranger, so it says nothing either way.
+ */
+const answering = async () => {
 	try {
 		const { ok, data } = await call("/api/health", { timeoutMs: 800 });
-		return ok && data?.service === SERVICE ? data : null;
-	} catch {
-		return null;
+		return ok && data?.service === SERVICE ? { hub: data } : { other: true };
+	} catch (error) {
+		return refused(error) || error?.name === "TimeoutError" ? {} : { other: true };
 	}
 };
 
+/** The hub that answers, if one does. */
+const health = async () => (await answering()).hub ?? null;
+
+/** Whether another program has the hub's place: something answers there, and it isn't the hub. */
+const takenByAnother = async () => Boolean((await answering()).other);
+
+/** The way out when another program has the hub's port, for the end of a sentence that says so. */
+const PORT_ADVICE = "Stop that program, or set CONTEXTPEN_PORT to another port";
+
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+
+/** What a hub that left as it started wrote to its log since then: its last line of its own, else the error's. */
+const lastWords = (logFile, from) => {
+	try {
+		const lines = readFileSync(logFile).subarray(from).toString("utf8").split("\n");
+		const own = lines.filter((line) => line.startsWith("ContextPen: ")).at(-1);
+		const said = own?.slice("ContextPen: ".length) ?? lines.find((line) => /\bError\b/.test(line)) ?? "";
+		return said.trim().replace(/\.+$/, "");
+	} catch {
+		return "";
+	}
+};
 
 /**
  * Where version a stands against b, as semver orders them: below 0 when a is older, 0 when they're the same, above 0
@@ -145,8 +180,15 @@ const compareVersions = (a, b) => {
  * plugin is ahead) is kept: an older copy never takes its place. The log is kept short.
  */
 const ensureHub = async () => {
-	const found = await health();
+	// The hub starts where this command looks for it: on the port CONTEXTPEN_URL names, when that's this machine, as
+	// the plugin's hooks start it too.
+	const url = URL.canParse(HUB) ? new URL(HUB) : null;
+	const port = url?.protocol === "http:" && /^(127\.0\.0\.1|localhost)$/i.test(url.hostname) ? { CONTEXTPEN_PORT: url.port || "80" } : {};
+	const portTaken = () =>
+		new Error(`Port ${port.CONTEXTPEN_PORT ?? url?.port ?? DEFAULT_PORT} on this machine is in use by another program, so the hub can't start there. ${PORT_ADVICE}.`);
+	const { hub: found, other } = await answering();
 	if (found && compareVersions(found.version, VERSION) >= 0) return found;
+	if (other) throw portTaken();
 	if (found) {
 		await call("/api/shutdown", { method: "POST", timeoutMs: 2_000 }).catch(() => {});
 		for (let attempt = 0; attempt < 20 && (await health()); attempt += 1) await wait(150);
@@ -159,21 +201,35 @@ const ensureHub = async () => {
 		// Kept as it is.
 	}
 	const log = openSync(logFile, "a");
-	// The hub starts where this command looks for it: on the port CONTEXTPEN_URL names, when that's this machine, as
-	// the plugin's hooks start it too.
-	const url = URL.canParse(HUB) ? new URL(HUB) : null;
-	const port = url?.protocol === "http:" && /^(127\.0\.0\.1|localhost)$/i.test(url.hostname) ? { CONTEXTPEN_PORT: url.port || "80" } : {};
-	spawn(process.execPath, [join(ROOT, "hub/server.mjs")], {
+	const logged = statSync(logFile).size;
+	const child = spawn(process.execPath, [join(ROOT, "hub/server.mjs")], {
 		detached: true,
 		stdio: ["ignore", log, log],
 		env: { ...process.env, CONTEXTPEN_HOME: HOME, ...port },
-	}).unref();
-	for (let attempt = 0; attempt < 40; attempt += 1) {
+	});
+	// A hub that can't start leaves at once and says why in its log: the wait ends then, with its reason.
+	let left = false;
+	child.once("exit", () => (left = true));
+	child.once("error", () => (left = true));
+	child.unref();
+	for (let attempt = 0; attempt < 40 && !left; attempt += 1) {
 		await wait(150);
 		const started = await health();
 		if (started) return started;
 	}
-	throw new Error(`The hub didn't start; see ${logFile}.`);
+	if (!left) throw new Error(`The hub was started but didn't answer in six seconds; its log is ${logFile}.`);
+	// It left for whoever has the port, mostly. A hub (one that started at the same moment, or an older one that
+	// didn't stop): that one answers, now or shortly, and it's the hub there is. Anything else: no hub will, and the
+	// person is told whose port it is.
+	const why = lastWords(logFile, logged);
+	const taken = /something else answers|is taken/.test(why);
+	for (const until = Date.now() + (taken ? 2_000 : 0); ; await wait(150)) {
+		const now = await answering();
+		if (now.hub) return now.hub;
+		if (now.other || Date.now() >= until) break;
+	}
+	if (taken) throw portTaken();
+	throw new Error(`The hub stopped as it started${why ? `: ${why}` : ""}. Its log is ${logFile}.`);
 };
 
 /** What Claude names to draw on, as the page's kit reads it; --region goes with a moment, picture or a selector. */
@@ -223,10 +279,11 @@ const opensInBrowser = () => (options.browser ? true : options["no-browser"] ? f
 /** The checks a rules file or an inline list gives. */
 const rulesOf = (value) => (Array.isArray(value) ? value : Array.isArray(value?.checks) ? value.checks : undefined);
 
-/** Whether nothing listens where a request went: the connection was refused. */
-const refused = (error) => [error?.cause, ...(error?.cause?.errors ?? [])].some((cause) => cause?.code === "ECONNREFUSED");
+/** What the command said went wrong, so the last word on it doesn't say the same thing twice. */
+let failure = "";
 
 const fail = (message) => {
+	failure = message;
 	process.stderr.write(`${message}\n`);
 	process.exitCode = 1;
 };
@@ -418,11 +475,9 @@ const commands = {
 
 	async status() {
 		const hub = await health();
-		print(
-			hub
-				? `ContextPen ${hub.version} is running on ${HUB} (pid ${hub.pid}) with ${hub.boards} board${hub.boards === 1 ? "" : "s"}, keeping ${displayHome(hub.home)}.`
-				: `The hub isn't running. ContextPen ${VERSION} keeps ${displayHome(HOME)}; it starts by itself when a command needs it, or with \`contextpen start\`.`
-		);
+		if (hub) return print(`ContextPen ${hub.version} is running on ${HUB} (pid ${hub.pid}) with ${hub.boards} board${hub.boards === 1 ? "" : "s"}, keeping ${displayHome(hub.home)}.`);
+		if (await takenByAnother()) return print(`The hub isn't running, and it can't start: another program answers on ${HUB}. ${PORT_ADVICE}. ContextPen ${VERSION} keeps ${displayHome(HOME)}.`);
+		print(`The hub isn't running. ContextPen ${VERSION} keeps ${displayHome(HOME)}; it starts by itself when a command needs it, or with \`contextpen start\`.`);
 	},
 
 	async history() {
@@ -494,16 +549,23 @@ else if (!run) {
 	process.stderr.write(`Unknown command: ${command}\n\n${usage()}\n`);
 	process.exitCode = 1;
 } else {
-	run().catch(async (error) => {
-		// The hub wasn't running: started, as `open` would, and the command goes once more. Boards are kept on disk, so
-		// a new hub knows them. These few only look, or are the hub itself.
-		if (!refused(error) || ["stop", "status", "hook", "serve"].includes(command)) return fail(reasonOf(error));
-		try {
-			await ensureHub();
-			process.stderr.write("The hub wasn't running, so it was started.\n");
-			await run();
-		} catch (again) {
-			fail(reasonOf(again));
-		}
-	});
+	run()
+		.catch(async (error) => {
+			// The hub wasn't running: started, as `open` would, and the command goes once more. Boards are kept on disk,
+			// so a new hub knows them. These few only look, or are the hub itself.
+			if (!refused(error) || ["stop", "status", "hook", "serve"].includes(command)) return fail(reasonOf(error));
+			try {
+				await ensureHub();
+				process.stderr.write("The hub wasn't running, so it was started.\n");
+				await run();
+			} catch (again) {
+				fail(reasonOf(again));
+			}
+		})
+		.then(async () => {
+			// A command that failed against something that isn't the hub: what it said is that program's answer, read as
+			// the hub's, so the person is told whose port it is.
+			if (process.exitCode !== 1 || failure.includes("another program") || ["status", "hook", "serve", "browse"].includes(command)) return;
+			if (await takenByAnother()) process.stderr.write(`What answers on ${HUB} isn't the ContextPen hub: another program is using its port. ${PORT_ADVICE}.\n`);
+		});
 }

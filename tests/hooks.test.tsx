@@ -22,6 +22,8 @@ const IN_FULL = `The marks the person sent from ContextPen, in full (their messa
 const textsOf = (kept: MockSession) => kept.appended().map((row) => row.message.content.map((block) => String(block.text ?? "")).join(""));
 
 const answer = (status: number, value: unknown): Answer => ({ isAnswer: true, status, value });
+/** A route's answer when nothing listens on the hub's port: the connection is refused. */
+const REFUSED = { isRefused: true } as const;
 const isAnswer = (value: unknown): value is Answer => typeof value === "object" && value !== null && (value as { isAnswer?: unknown }).isAnswer === true;
 
 /** The hub, in memory: answers the plugin's requests by path (a route may take its time), and keeps what it was asked. */
@@ -33,6 +35,7 @@ const fakeHub = (on: On, routes: Routes) => {
 		asked.push({ path, body, url: e.url, socketPath: e.init?.socketPath });
 		const route = routes[path];
 		const out = route ? await route(body) : answer(404, { error: `no route ${path}` });
+		if (out === REFUSED) return { deny: "connect ECONNREFUSED 127.0.0.1:4710" };
 		const { status, value } = isAnswer(out) ? out : { status: 200, value: out };
 		const ok = status >= 200 && status < 300;
 		return { value: { status, ok, headers: {}, text: typeof value === "string" ? value : JSON.stringify(value) } };
@@ -762,12 +765,18 @@ describe("/contextpen", () => {
 
 	test("status says this version and where it keeps things, whether the hub runs or not", async ($, on) => {
 		watch(on);
-		let found: unknown = answer(502, "");
+		let found: unknown = REFUSED;
 		fakeHub(on, { "/api/health": () => found, "/api/inbox": () => ({ marks: [], sends: [] }) });
 		manifest(on, "0.3.0");
 		await session($, on, "terminal");
 		const first = "ContextPen 0.3.0 keeps its boards in ~/contextpen-plugin-test.";
 		expect((await contextpen($, "status")).text).toBe(`${first}\nThe hub isn't running: it starts when something opens, or now with /contextpen start.`);
+		// Something answers on the hub's port and isn't the hub (a dev server, say): the hub can't start there, and
+		// status says whose port it is.
+		found = answer(404, "<h1>Not found</h1>");
+		expect((await contextpen($, "status")).text).toBe(
+			`${first}\nThe hub isn't running, and it can't start: another program answers on http://127.0.0.1:4710. Stop that program, or set CONTEXTPEN_PORT to another port.`
+		);
 		found = { ...HEALTH, version: "0.3.0", port: 4710, boards: 2 };
 		expect((await contextpen($, "status")).text).toBe(`${first}\nThe hub is running on http://127.0.0.1:4710 with 2 boards, its pages on port 4711.`);
 		// A hub that isn't this copy's says so: its version, which way it differs, and where it keeps its boards.
@@ -1094,6 +1103,30 @@ describe("Claude's tools", () => {
 		await session($, on, "terminal");
 		const done = await $.tool.call({ tool: "mcp__contextpen__marks" } as never);
 		expect(resultOf(done)).toContain("couldn't start: node: command not found");
+	});
+
+	test("a start that didn't run or didn't finish says Node.js is needed only when node itself doesn't run", async ($, on) => {
+		watch(on);
+		on("http.fetch", () => ({ deny: "connect ECONNREFUSED 127.0.0.1:4710" }));
+		let hasNode = true;
+		const ranFor: string[] = [];
+		on("process.run", (_$, e) => {
+			ranFor.push(e.argv.slice(1).join(" "));
+			if (e.argv[1] === "--version") return hasNode ? ran(0) : { deny: "spawn node ENOENT" };
+			return { deny: hasNode ? "still running after 20000 ms" : "spawn node ENOENT" };
+		});
+		await session($, on, "terminal");
+		// The start ran out of time with a working node: that isn't for want of Node.js, and isn't said to be.
+		const slow = resultOf(await $.tool.call({ tool: "mcp__contextpen__marks" } as never));
+		expect(slow).toContain("couldn't start: its start command didn't finish (");
+		expect(slow).toContain("still running after 20000 ms");
+		expect(slow).not.toContain("Node.js");
+		expect(ranFor.at(-1)).toBe("--version");
+		// No node to run at all: that is.
+		hasNode = false;
+		const missing = resultOf(await $.tool.call({ tool: "mcp__contextpen__marks" } as never));
+		expect(missing).toContain("couldn't start: Node.js 20 or later is needed on the PATH (");
+		expect(missing).toContain("ENOENT");
 	});
 
 	test("a tool runs only once its call is allowed: one the permission check refuses asks nothing of the hub", async ($, on) => {

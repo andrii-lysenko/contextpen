@@ -2005,6 +2005,8 @@ const cleanMark = (input, board, previous, restored = null) => {
 		ink: recordOf(input.ink),
 		where: recordOf(input.where),
 		covers: pick(input.covers, 1500),
+		// The page of its site a mark was made on, where a site shows many on one board: a path there, nothing else.
+		page: typeof input.page === "string" && /^\/(?!\/)[\x21-\x7e]{0,2047}$/.test(input.page) ? input.page : undefined,
 		...recordingPartOf(input.recording ?? previous?.recording, board),
 		frame: kept?.frame,
 		// A strip stays the mark's when it's changed later (its note typed after the strip was made), or put back.
@@ -2569,6 +2571,25 @@ const send = (req, res, status, body, headers = {}) => {
 /** The hub's pages in no other site's frame: clicks on them are the person's own. */
 const FRAME_GUARD = { "content-security-policy": "frame-ancestors 'none'", "x-frame-options": "DENY" };
 
+/**
+ * What the canvas page may reach besides the hub. The canvas is Excalidraw's code, not ours, and two of its own
+ * features talk to Excalidraw's servers when the person uses them: browsing its libraries, and publishing one.
+ */
+const CANVAS_REACH = ["https://libraries.excalidraw.com", "https://us-central1-excalidraw-room-persistence.cloudfunctions.net"];
+
+/**
+ * The canvas page's guard: requests and fonts go to the hub and to CANVAS_REACH, and nowhere else. Excalidraw falls
+ * back to a CDN for a font it doesn't find here (its CJK one isn't shipped), and whatever else its code might call,
+ * the browser turns down.
+ */
+const canvasGuard = (req) => {
+	const host = /^[\w.:[\]-]+$/.test(req.headers.host ?? "") ? ` ws://${req.headers.host}` : "";
+	return {
+		...FRAME_GUARD,
+		"content-security-policy": ["frame-ancestors 'none'", `connect-src 'self'${host} ${CANVAS_REACH.join(" ")} data: blob:`, "font-src 'self' data: blob:"].join("; "),
+	};
+};
+
 const sendHtml = (res, html, headers = {}, status = 200) => {
 	res.writeHead(status, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", ...FRAME_GUARD, ...headers });
 	res.end(html);
@@ -2947,7 +2968,7 @@ const serveWebFile = (req, res, name, transform) => {
 	const isPage = extname(name) === ".html";
 	// A page carrying the kit loads the scripts from another origin; the hub's own pages are for no one else to read
 	// or frame.
-	const access = isPage ? FRAME_GUARD : corsHeaders(req);
+	const access = isPage ? (name === "canvas.html" ? canvasGuard(req) : FRAME_GUARD) : corsHeaders(req);
 	if (isPage || transform) {
 		const text = file.body.toString("utf8");
 		res.writeHead(200, { "content-type": type, "cache-control": "no-store", ...access });

@@ -1,7 +1,7 @@
 /**
  * The pages in a real browser: a mark drawn on the demo reaches the hub as words, Claude's answer shows on it,
  * a page Claude made reloads and keeps its versions, the home page searches, and a page says when the hub is
- * gone. Runs Chrome headless through playwright-core (a dev dependency); skipped where there's no Chrome.
+ * gone. Runs Chrome headless through playwright-core (the tests' own dependency); skipped where there's no Chrome.
  */
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
@@ -30,7 +30,7 @@ try {
 
 let hub = null;
 let browser = null;
-let why = chromium ? null : "playwright-core isn't installed (npm install)";
+let why = chromium ? null : "playwright-core isn't installed (npm install --prefix test)";
 
 const call = async (path, body, method = body ? "POST" : "GET") => {
 	const response = await fetch(`${HUB}${path}`, {

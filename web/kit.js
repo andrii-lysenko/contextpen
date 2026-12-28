@@ -755,6 +755,75 @@ function createKit() {
 		}
 	};
 
+	/**
+	 * Where on its site the page is: its path and query, and its #fragment only when that names a page of the site's
+	 * (#/team, #!/team), never a place in this one (#pricing). A site that changes its page without loading it shows
+	 * many pages on one load, and a mark belongs to the one it was made on (see isElsewhere). A path, never an
+	 * address: a board is one site, and what shows it may be a port or a host name of the hub's, so the hub says the
+	 * site's own to Claude. On a page the hub serves from a file, ?v= picks a version of it and is no part of where it
+	 * is. None on the hub's own pages: only its scripts run there, and nothing changes the address.
+	 */
+	const pageNow = () => {
+		if (ON_HUB) return null;
+		let query = location.search;
+		if (state.board && location.pathname.startsWith(`/p/${state.board}/`)) {
+			const asked = new URLSearchParams(query);
+			asked.delete("v");
+			query = String(asked) && `?${asked}`;
+		}
+		return `${location.pathname}${query}${/^#[!/]/.test(location.hash) ? location.hash : ""}`;
+	};
+	/** The page a mark made now is made on, as the mark keeps it: nothing where pages aren't told apart. */
+	const madeHere = () => {
+		const page = pageNow();
+		return page === null ? {} : { page };
+	};
+	/** A page of a site as one page, with or without the slash its path ends in. */
+	const pageKeyOf = (page) => page.replace(/\/+(?=[?#]|$)/, "") || "/";
+	/**
+	 * Whether a mark was made on another page of the site than the one showing. A mark on a recording is the
+	 * recording's, wherever it's reviewed. One kept before marks knew their page has none, and shows as it always did.
+	 */
+	const onOtherPage = (mark) => {
+		if (typeof mark.page !== "string" || mark.recording) return false;
+		const now = pageNow();
+		return now !== null && pageKeyOf(mark.page) !== pageKeyOf(now);
+	};
+	/** What an element is by what it says: enough to tell that a site kept the element and made another thing of it. */
+	const saysOf = (element) => [element.localName, labelOf(element), element.getAttribute("href") ?? "", element.getAttribute("src") ?? "", clean(element.textContent, 400)].join("\n");
+	/** The things a mark was just made on, each with what it says now (see isElsewhere). */
+	const saidBy = (elements) => elements.filter(Boolean).map((element) => ({ element, says: saysOf(element) }));
+	/**
+	 * Whether a mark is off the page showing: made on another page of the site, and not on something still here. Only
+	 * the very thing it was made on, on this load of the page, counts as still here (a bar the site keeps from page to
+	 * page), and only while it shows and says what it did: a selector made on one page can name another page's thing,
+	 * and a site may keep an element and change what it is. So a mark of another page whose thing nothing but its
+	 * selector could find (after a reload) waits for its own page, where a selector is trusted as it always was.
+	 */
+	const isElsewhere = (entry) =>
+		onOtherPage(entry.mark) &&
+		!(entry.madeOn?.length && entry.madeOn.every(({ element, says }) => element.isConnected && showsAt(element, { visibilityProperty: true }) && saysOf(element) === says));
+	/**
+	 * Says whether a mark is off the page showing, and keeps that on it (`elsewhere`). Going off, what its selector
+	 * found for it is let go, and it's put down if it was picked up; coming back, it's looked for at once. Where it's
+	 * asked for every frame of a scroll (see follow), what the mark's thing says isn't read again (`read` false): that
+	 * it's still on the page is enough until the next look (see sortMarks).
+	 */
+	const sortByPage = (entry, { read = false } = {}) => {
+		const elsewhere = read
+			? isElsewhere(entry)
+			: onOtherPage(entry.mark) && (Boolean(entry.elsewhere) || !entry.madeOn?.length || entry.madeOn.some(({ element }) => !element.isConnected));
+		if (elsewhere === Boolean(entry.elsewhere)) return elsewhere;
+		entry.elsewhere = elsewhere;
+		if (elsewhere) {
+			if (entry.mark.stroke) entry.anchorEl = entry.madeOn?.[0]?.element ?? null;
+			if (picked?.id === entry.mark.id) unpick();
+			if (reading?.markId === entry.mark.id) hideReading();
+		} else entry.retryAt = 0;
+		refreshTray();
+		return elsewhere;
+	};
+
 	/** An element as a mark names it: for the person, "the button "Book a class""; for Claude, with its id. */
 	const describe = (element) => {
 		const role = roleOf(element);
@@ -1207,6 +1276,12 @@ function createKit() {
 	const anchorOf = (entry) => {
 		const selector = entry.mark.stroke?.anchor?.selector;
 		if (!selector) return null;
+		// Made on another page of the site than the one showing: only the thing it was drawn on, while that's still here
+		// (see isElsewhere). Its selector isn't asked: on this page it could name something else.
+		if (onOtherPage(entry.mark)) {
+			const made = entry.madeOn?.[0]?.element;
+			return !entry.elsewhere && made?.isConnected ? made : null;
+		}
 		if (entry.anchorEl?.isConnected) return entry.anchorEl;
 		try {
 			entry.anchorEl = document.querySelector(selector);
@@ -1348,6 +1423,8 @@ function createKit() {
 	};
 
 	const placeFreehand = (entry) => {
+		// Made on another page of the site than the one showing (see isElsewhere): off this one, till its own is back.
+		if (sortByPage(entry)) return void applyVisibility(entry);
 		const { mark, group, badge, note } = entry;
 		const room = roomOf(entry);
 		let shift = room.open ? anchorShift(entry) : onPage(entry, anchorShift(entry));
@@ -1558,7 +1635,8 @@ function createKit() {
 	const renderFreehand = (mark, { anchorEl = null } = {}) => {
 		const group = svg("g", { "data-mark": mark.id });
 		if (mark.time?.at !== undefined) group.setAttribute("data-at", String(mark.time.at));
-		const entry = { mark, group, badge: null, note: null, pinned: false, hits: [], shift: { x: 0, y: 0 }, anchorEl };
+		const entry = { mark, group, badge: null, note: null, pinned: false, hits: [], shift: { x: 0, y: 0 }, anchorEl, madeOn: saidBy([anchorEl]) };
+		entry.elsewhere = isElsewhere(entry);
 		if (mark.stroke.shape) entry.hits = drawShape(group, mark.stroke.shape, mark.author, mark.author === "person" ? mark.id : null);
 		else if (mark.stroke.pieces) entry.hits = drawPieces(group, mark.stroke.pieces, mark.author, { pen: "marker" });
 		else if (mark.stroke.d) addInk(group, mark.stroke.d, mark.author, { width: 3, opacity: 0.92 });
@@ -2135,6 +2213,8 @@ function createKit() {
 		const n = Number(target.mark);
 		const entry = [...state.marks.values()].find((one) => one.mark.n === n);
 		if (!entry) return { ok: false, error: `No mark ${target.mark} on the page.` };
+		// A mark of another page of the site isn't on this one to draw on: its selector could name something else here.
+		if (isElsewhere(entry)) return { ok: false, error: `Mark ${target.mark} is on another page of the site (${clean(entry.mark.page, 120)}), not the one showing now.` };
 		const stored = { mark: target.mark };
 		// Named by its number, the mark is what's meant: other places that say its words aren't listed.
 		const as = ({ places: _places, ...found }) => ({
@@ -2490,6 +2570,7 @@ function createKit() {
 			time: cmd.target?.at !== undefined ? { at: cmd.target.at } : cmd.target?.from !== undefined ? { from: cmd.target.from, to: cmd.target.to } : undefined,
 			ink: { kind, target: cmd.target, from: cmd.from, label: cmd.label ?? "" },
 			status: "drawn",
+			...madeHere(),
 		};
 		state.busy += 1;
 		syncPresence();
@@ -2547,6 +2628,7 @@ function createKit() {
 				return { ok: false, error: "The person erased the mark while it was being drawn." };
 			}
 			entry.mark = mark;
+			entry.madeOn = saidBy([target?.element, from?.element]);
 			refreshTray();
 			return { ok: true, drew: context, mark, ...(note ? { note } : {}), ...unseen };
 		} finally {
@@ -2681,7 +2763,7 @@ function createKit() {
 			kind: found.kind ?? (tool === "pen" ? classifyStroke(points) : tool),
 			reading: `${moment ? `${found.reading} at ${moment.words} of the recording` : found.reading}${inState?.reading ?? ""}`,
 			context: `${moment ? `${found.context} at ${moment.words} of the recording` : found.context}${inState?.context ?? ""}`,
-			...(moment ? { recording: moment.recording } : {}),
+			...(moment ? { recording: moment.recording } : madeHere()),
 			targets: found.targets.map(keptTarget),
 			where: found.where ?? null,
 			time: found.time,
@@ -2722,6 +2804,7 @@ function createKit() {
 			note: "",
 			status: "pending",
 			targets: [],
+			...(partial.recording ? {} : madeHere()),
 			...partial,
 		};
 		// A mark with no ink (a comment on a recording) is kept and listed; its place is where it was made.
@@ -2820,7 +2903,9 @@ function createKit() {
 			return;
 		}
 		const whose = who === "claude" ? "Claude's " : who === "person" ? "your " : "";
-		eraseMarks(ids, { words: `Cleared ${ids.length} ${whose}mark${ids.length === 1 ? "" : "s"}` });
+		// Marks of the site's other pages are cleared with the rest, unseen from here: the line says how many.
+		const away = ids.filter((id) => state.marks.get(id)?.elsewhere).length;
+		eraseMarks(ids, { words: `Cleared ${ids.length} ${whose}mark${ids.length === 1 ? "" : "s"}${away ? `, ${away} of them on other pages of the site` : ""}` });
 	};
 
 	/**
@@ -4475,6 +4560,7 @@ function createKit() {
 			text: mark.stroke.text ? { x: mark.stroke.text.x + shift.x, y: mark.stroke.text.y + shift.y } : null,
 		};
 		entry.anchorEl = anchorBox ? found.anchor : null;
+		entry.madeOn = saidBy([entry.anchorEl]);
 		entry.shift = { x: 0, y: 0 };
 		const changed = found.context !== mark.context;
 		Object.assign(mark, {
@@ -4484,6 +4570,8 @@ function createKit() {
 			time: found.time,
 			region: found.region,
 			covers: found.covers,
+			// Moved onto a thing of the page showing: it's this page's mark now.
+			...(mark.recording ? {} : madeHere()),
 		});
 		entry.hits = drawShape(entry.group, mark.stroke.shape, "person", mark.id);
 		entry.pinned = isPinned(anchorOf(entry));
@@ -4507,6 +4595,7 @@ function createKit() {
 		const changed = entry.mark.context !== before.context;
 		entry.mark = structuredClone(before);
 		entry.anchorEl = null;
+		entry.madeOn = [];
 		entry.hits = drawShape(entry.group, entry.mark.stroke.shape, "person", entry.mark.id);
 		placeFreehand(entry);
 		placeHandles();
@@ -4569,6 +4658,58 @@ function createKit() {
 		);
 	};
 
+	/** Roles that take what's typed for themselves: a field, and a list, a menu, a tree or a grid, which find by it. */
+	const TYPED_ROLES = new Set([
+		"application",
+		"combobox",
+		"grid",
+		"gridcell",
+		"listbox",
+		"menu",
+		"menubar",
+		"menuitem",
+		"menuitemcheckbox",
+		"menuitemradio",
+		"option",
+		"searchbox",
+		"spinbutton",
+		"textbox",
+		"tree",
+		"treegrid",
+		"treeitem",
+	]);
+	const ariaRole = (element) => (element.getAttribute("role") ?? "").trim().split(/\s+/)[0].toLowerCase();
+	/** A control worked with Enter, Space or the arrows alone, as a button is: a letter is no use to it. */
+	const pressedOnly = (element) => {
+		const role = ariaRole(element);
+		return role ? /^(button|link|tab|switch|checkbox|radio)$/.test(role) : element.matches("button, a[href], area[href], summary");
+	};
+	/**
+	 * Whether the keyboard is on something of the page's that may take keys itself, so a key is the page's and not a
+	 * shortcut of the kit's. The kit can't ask what listens, nor see into a closed shadow root (a key from a field in
+	 * one comes as its host's), so it goes by what the key was pressed on. The page's: a custom element, and what the
+	 * page put in the tab order (tabindex 0 or more), unless it says it's pressed like a button; a canvas made
+	 * focusable at all; a thing with the focus that nothing on it explains, which is a closed shadow root's host; and
+	 * anything in a menu, a list box, a tree, a grid or the like. The kit's: the page itself with nothing in focus,
+	 * the kit's own controls, a button, a link, a tab, and a part of the page that only takes the focus (tabindex -1:
+	 * a heading a router focuses, a skip link's target), where a click anywhere in it leaves the focus.
+	 */
+	const pageHasKeys = (event) => {
+		const path = event.composedPath();
+		if (path.some((node) => node === host || isOurs(node))) return false;
+		if (path.some((node) => node instanceof Element && TYPED_ROLES.has(ariaRole(node)))) return true;
+		const on = path[0];
+		if (!(on instanceof Element) || on === document.body || on === document.documentElement) return false;
+		if (on.localName.includes("-")) return !pressedOnly(on);
+		const order = on.hasAttribute("tabindex") ? Number.parseInt(on.getAttribute("tabindex"), 10) : null;
+		if (order !== null && !Number.isNaN(order)) return on.localName === "canvas" || (order >= 0 && !pressedOnly(on));
+		// Focused, and neither made to be nor a thing that is by itself (a dialog with nothing in it to focus, a box
+		// that scrolls): the focus is in a shadow root of its own that the kit can't see into.
+		if (on.getRootNode().activeElement !== on || !(on.tabIndex < 0) || on.localName === "dialog") return false;
+		const style = getComputedStyle(on);
+		return !/auto|scroll|overlay/.test(`${style.overflowX} ${style.overflowY}`);
+	};
+
 	const isUndoKey = (event) => (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "z" && !event.shiftKey;
 	const isSendKey = (event) => (event.metaKey || event.ctrlKey) && event.key === "Enter";
 	/** Keys the note caret by a fresh mark gives way to while it's empty, so they do their own job: undo, play, seek. */
@@ -4580,8 +4721,9 @@ function createKit() {
 	addEventListener(
 		"keydown",
 		(event) => {
-			// A board the hub forgot takes no more marks: the page has all its keys.
-			if (state.forgotten) return;
+			// A board the hub forgot takes no more marks: the page has all its keys. So has one that took the layer off
+			// (see keepLayer), while it's off: X would clear marks nobody can see.
+			if (state.forgotten || !host.isConnected) return;
 			if (inEditor(event) && isSendKey(event)) {
 				// ⌘↵ in a note keeps the words and sends.
 				event.preventDefault();
@@ -4603,6 +4745,9 @@ function createKit() {
 			if (inEditor(event) && !clean(editor.element.textContent, 4) && (isUndoKey(event) || PASSING_KEYS.includes(event.key))) {
 				closeEditor(false);
 			} else if (isTyping(event)) return;
+			// On something of the page's that takes keys (a field in a closed shadow root, a grid, a game's canvas): the
+			// page has the key, as it has one typed into a field. X there would clear the person's marks.
+			else if (pageHasKeys(event)) return;
 			const key = event.key.toLowerCase();
 			// A key the page keeps for itself (see claimKeys: F fits the 3D view's model): the page has it, as if the kit
 			// weren't there. Esc stays the kit's too.
@@ -4826,7 +4971,9 @@ function createKit() {
 		const rows = [];
 		for (const entry of entries) {
 			const { mark } = entry;
-			const key = JSON.stringify([mark.id, mark.n, mark.author, mark.kind === "text", mark.reading, mark.note || mark.ink?.label || "", entry.refused ?? null, mark.status, mark.answer ?? null, isOpenMark(mark), sendsElsewhere(), state.sendWay]);
+			// Off this page, on another of the site's (see isElsewhere): listed with where it is.
+			const off = entry.elsewhere ? clean(mark.page, 80) : null;
+			const key = JSON.stringify([mark.id, mark.n, mark.author, mark.kind === "text", mark.reading, mark.note || mark.ink?.label || "", entry.refused ?? null, mark.status, mark.answer ?? null, isOpenMark(mark), sendsElsewhere(), state.sendWay, off]);
 			if (before.has(key)) {
 				rows.push(before.get(key));
 				before.delete(key);
@@ -4851,7 +4998,7 @@ function createKit() {
 			}
 			const where = document.createElement("p");
 			where.className = "state";
-			where.textContent =
+			const stands =
 				mark.author === "claude"
 					? "Claude"
 					: entry.refused
@@ -4861,6 +5008,7 @@ function createKit() {
 							: mark.status === "sent"
 								? "Sent to Claude"
 								: "Waiting to go to Claude";
+			where.textContent = off ? `${stands} · on another page: ${off}` : stands;
 			if (mark.status === "resolved") row.classList.add("resolved");
 			if (entry.refused) row.classList.add("refused");
 			body.append(where);
@@ -5157,6 +5305,8 @@ function createKit() {
 	const revealMark = async (id) => {
 		const entry = state.marks.get(id);
 		if (!entry) return;
+		// On another page of the site: nothing of it is on this one to go to.
+		if (sortByPage(entry)) return void toast(`Mark ${entry.mark.n} is on another page of this site: ${clean(entry.mark.page, 80)}`);
 		// A mark on a recording: the recording opens at its place (and a comment with no ink has nothing else to show).
 		const on = entry.mark.recording;
 		if (on?.id) {
@@ -5360,7 +5510,9 @@ function createKit() {
 		if (event.origin !== HUB || event.data?.contextpen !== "send-frame") return;
 		let from = null;
 		for (const [frame, its] of sendFrames) {
-			if (!frame.isConnected) sendFrames.delete(frame);
+			// A frame off the page went with the face it lay over. Not while the whole layer is off (see keepLayer): its
+			// frames come back with it, and load again.
+			if (!frame.isConnected && host.isConnected) sendFrames.delete(frame);
 			else if (frame.contentWindow === event.source) from = its;
 		}
 		if (!from) return;
@@ -5490,7 +5642,11 @@ function createKit() {
 		}
 		const canvases = canvasOutline();
 		if (canvases.length) lines.push("Canvases:", ...canvases.map((line) => (line.startsWith("  ") ? line : `- ${line}`)));
-		const marksNow = [...state.marks.values()].map(({ mark }) => `#${mark.n} (${mark.author === "claude" ? "Claude's" : "theirs"}) ${mark.context ?? mark.reading}`);
+		const marksNow = [...state.marks.values()].map((entry) => {
+			const { mark } = entry;
+			const off = isElsewhere(entry) ? ` (on another page of the site: ${clean(mark.page, 120)})` : "";
+			return `#${mark.n} (${mark.author === "claude" ? "Claude's" : "theirs"}) ${mark.context ?? mark.reading}${off}`;
+		});
 		if (marksNow.length) lines.push("Marks on the page:", ...marksNow.map((line) => `- ${line}`));
 		// The words in view, each run of them up to 200 characters so one long paragraph doesn't fill it all; said to be cut
 		// short when any of them, or all together, is.
@@ -5779,7 +5935,7 @@ function createKit() {
 	 * the mark's to lose. A bar cuts the mark's number and note where it covers them, whatever the target does.
 	 */
 	const clipInk = (entry) => {
-		if (!entry.group || entry.quiet || entry.anchorHidden) return;
+		if (!entry.group || entry.quiet || entry.anchorHidden || entry.elsewhere) return;
 		const target = clipTargetOf(entry);
 		if (!target || !finiteBox(target.box) || (!target.box.width && !target.box.height)) return;
 		if (entry.clipFor !== target.element) {
@@ -5856,8 +6012,9 @@ function createKit() {
 
 	const applyVisibility = (entry) => {
 		// Out of sight in a box it scrolls in (see clipInk): the mark goes with it, its number and note too; cut by the
-		// box, its number or its note where the box doesn't show them.
-		const shown = state.isVisible(entry.mark) && !entry.clippedOut;
+		// box, its number or its note where the box doesn't show them. A mark of another page of the site than the one
+		// showing (see isElsewhere) isn't on this one at all.
+		const shown = state.isVisible(entry.mark) && !entry.clippedOut && !entry.elsewhere;
 		entry.shown = shown;
 		if (entry.group) entry.group.style.display = shown ? "" : "none";
 		if (entry.badge) entry.badge.style.visibility = shown && !entry.badgeCut ? "" : "hidden";
@@ -5924,6 +6081,8 @@ function createKit() {
 			return;
 		}
 		if (!entry.mark.ink || entry.drawing) return;
+		// Made on another page of the site than the one showing (see isElsewhere): not looked for on this one.
+		if (sortByPage(entry)) return void applyVisibility(entry);
 		const now = entry.failed ? null : liveBoxes(entry);
 		if (now && sameSize(now.box, entry.drawnBox) && (!now.fromBox || sameSize(now.fromBox, entry.drawnFromBox))) {
 			const dx = now.box.x - entry.drawnBox.x - entry.shift.x;
@@ -6024,8 +6183,114 @@ function createKit() {
 		},
 		{ capture: true, passive: true }
 	);
-	new ResizeObserver(relayout).observe(document.body);
+	// The body as it grows and shrinks; a page that builds a new one (see keepLayer) has that one watched instead.
+	const bodyWatch = new ResizeObserver(relayout);
+	let watchedBody = null;
+	const watchBody = () => {
+		if (!document.body || document.body === watchedBody) return;
+		bodyWatch.disconnect();
+		watchedBody = document.body;
+		bodyWatch.observe(watchedBody);
+	};
+	watchBody();
 	document.fonts?.ready.then(relayout);
+
+	// --- The layer kept on the page -------------------------------------------------------------------------------
+
+	/** How long the layer has to stay on the page before a removal counts as a new one, not the page taking it again. */
+	const LAYER_STAYED = 10_000;
+	/** How many times in a row the page may take the layer off before it's left off. */
+	const LAYER_TRIES = 8;
+	let layerTaken = 0;
+	let layerBackAt = -Infinity;
+	let layerTimer = null;
+	let watchedTop = null;
+	const layerOff = () => !host.isConnected || !ink.isConnected;
+	const putLayerBack = () => {
+		layerTimer = null;
+		if (!layerOff() || !document.documentElement) return;
+		document.documentElement.append(ink, host);
+		layerBackAt = performance.now();
+		// A frame loads again when it's moved: each Send is ready when its frame next says so, not before.
+		for (const { face } of sendFrames.values()) face.classList.remove("ready", "focus");
+		// What the marks were on may have been built again with the page: each is looked for and placed afresh.
+		watchBody();
+		placeAgain();
+		placeHeld();
+	};
+	/**
+	 * A page that renders its whole document clears out of <html> and <body> what it didn't put there, when what the
+	 * server sent doesn't match (React's recovery from a failed hydration; an older React builds a new <html>), and
+	 * the layer goes with it: the dock, the ink, the marks list. The same elements are put back, so nothing they show
+	 * is lost. A page that takes them off again at once isn't fought: twice they go straight back, then after a wait
+	 * that doubles (from a quarter of a second up to eight seconds), and after LAYER_TRIES in a row the layer is left
+	 * off until the page is loaded again. While it's off, the kit takes no key.
+	 */
+	const keepLayer = () => {
+		const top = document.documentElement;
+		if (top !== watchedTop) {
+			if (watchedTop) layerWatch.disconnect();
+			watchedTop = top;
+			layerWatch.observe(document, { childList: true });
+			if (top) layerWatch.observe(top, { childList: true });
+		}
+		if (!layerOff() || layerTimer !== null) return;
+		layerTaken = performance.now() - layerBackAt < LAYER_STAYED ? layerTaken + 1 : 0;
+		if (layerTaken >= LAYER_TRIES) {
+			layerWatch.disconnect();
+			console.warn("ContextPen: this page keeps taking ContextPen off it, so it's left off. Load the page again to mark it up.");
+			return;
+		}
+		if (layerTaken < 2) putLayerBack();
+		else layerTimer = setTimeout(putLayerBack, Math.min(250 * 2 ** (layerTaken - 2), 8_000));
+	};
+	const layerWatch = new MutationObserver(keepLayer);
+	keepLayer();
+
+	// --- A site that changes its page without loading it ----------------------------------------------------------
+
+	/** Every mark sorted by the page showing (see sortByPage): those that go off it go at once, and the rest are placed. */
+	const sortMarks = () => {
+		let moved = false;
+		for (const entry of state.marks.values()) {
+			const was = Boolean(entry.elsewhere);
+			if (sortByPage(entry, { read: true }) === was) continue;
+			moved = true;
+			if (entry.elsewhere) applyVisibility(entry);
+		}
+		if (moved) placeAgain();
+	};
+	/** How often the address is looked at, and the marks kept on this page by what they were made on are checked. */
+	const PAGE_LOOK = 400;
+	/**
+	 * After the address changed, when the marks are sorted and placed again: a router changes the address and then
+	 * renders, or the other way round, and what it shows may come in a while after. So a mark whose thing has just
+	 * gone goes with it, and one whose page is back is found as soon as its thing is.
+	 */
+	const PAGE_SETTLES = [60, 150, 300, 600, 1_200, 2_500, 5_000];
+	let pageSeen = pageNow();
+	const pageMoved = () => {
+		const now = pageNow();
+		if (now === pageSeen) return;
+		pageSeen = now;
+		const settle = () => {
+			sortMarks();
+			placeAgain();
+		};
+		settle();
+		for (const wait of PAGE_SETTLES) setTimeout(settle, wait);
+	};
+	if (!ON_HUB) {
+		// The browser says so where it can (the Navigation API), and for Back and Forward and a # everywhere. A pushState
+		// makes no event elsewhere, and the kit doesn't wrap the page's history to hear one: the address is looked at.
+		window.navigation?.addEventListener?.("currententrychange", pageMoved);
+		addEventListener("popstate", pageMoved);
+		addEventListener("hashchange", pageMoved);
+		setInterval(() => {
+			pageMoved();
+			sortMarks();
+		}, PAGE_LOOK);
+	}
 
 	/** A mark from the hub: a new one drawn, a known one brought up to date. `fromHub` is false for Undo's own. */
 	const upsert = async (mark, { fromHub = true } = {}) => {
@@ -6060,11 +6325,17 @@ function createKit() {
 		else if (mark.ink) {
 			const fresh = { mark, group: null, badge: null, note: null, hits: [], shift: { x: 0, y: 0 }, stored: fromHub };
 			state.marks.set(mark.id, fresh);
-			const drawn = await renderGenerated(mark, { animate: false });
-			// What it marks isn't on the page (yet): kept, and looked for again later (see follow).
-			if (!drawn.ok && state.marks.get(mark.id) === fresh) {
+			if (onOtherPage(mark)) {
+				// Made on another page of the site than the one showing: listed, and drawn once its own is (see follow).
+				fresh.elsewhere = true;
 				fresh.failed = true;
-				fresh.retryAt = performance.now() + 2_000;
+			} else {
+				const drawn = await renderGenerated(mark, { animate: false });
+				// What it marks isn't on the page (yet): kept, and looked for again later (see follow).
+				if (!drawn.ok && state.marks.get(mark.id) === fresh) {
+					fresh.failed = true;
+					fresh.retryAt = performance.now() + 2_000;
+				}
 			}
 		} else state.marks.set(mark.id, { mark, group: null, badge: null, note: null, hits: [], shift: { x: 0, y: 0 }, stored: fromHub, quiet: true });
 		syncResolved(state.marks.get(mark.id));
