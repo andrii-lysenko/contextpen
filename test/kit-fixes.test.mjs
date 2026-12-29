@@ -37,9 +37,9 @@ import { once } from "node:events";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { traceText } from "../web/recording-words.js";
+import { traceText } from "../plugin/web/recording-words.js";
 
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../plugin");
 const PORT = 47_100 + Math.floor(Math.random() * 800);
 const HUB = `http://127.0.0.1:${PORT}`;
 const HOME = mkdtempSync(join(tmpdir(), "contextpen-kit-"));

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { assignRefs, colorWords, describeCanvas, diffCanvas, diffSummary, refOf, snapshotOf } from "../web/canvas-words.js";
+import { assignRefs, colorWords, describeCanvas, diffCanvas, diffSummary, refOf, snapshotOf } from "../plugin/web/canvas-words.js";
 
 let clock = 1;
 /** An element as Excalidraw keeps one, with what the words need. */

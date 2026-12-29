@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
-import { isVideoKitEdit, normalizeTimeline, timelineMedia, videoKitTimeline } from "../hub/timeline.mjs";
+import { isVideoKitEdit, normalizeTimeline, timelineMedia, videoKitTimeline } from "../plugin/hub/timeline.mjs";
 
 const DIR = mkdtempSync(join(tmpdir(), "contextpen-timeline-"));
 

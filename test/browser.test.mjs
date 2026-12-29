@@ -14,7 +14,7 @@ import { once } from "node:events";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../plugin");
 const PORT = 46_000 + Math.floor(Math.random() * 900);
 const HUB = `http://127.0.0.1:${PORT}`;
 const HOME = mkdtempSync(join(tmpdir(), "contextpen-browser-"));
@@ -1292,7 +1292,7 @@ const recordFromStart = async (page) => {
 
 test("an animation's easing: picked, drawn, played on the page and asked for in numbers; a change is heard and checked, and compared", { timeout: 120_000 }, async (t) => {
 	if (why) return t.skip(why);
-	const { easeAt } = await import("../web/recording-words.js");
+	const { easeAt } = await import("../plugin/web/recording-words.js");
 	const folder = join(CWD, "easing");
 	mkdirSync(folder, { recursive: true });
 	for (const [name, text] of Object.entries(MOTION_PAGE)) writeFileSync(join(folder, name), text);

@@ -12,7 +12,7 @@ import { once } from "node:events";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../plugin");
 const PORT = 45_000 + Math.floor(Math.random() * 900);
 const HUB = `http://127.0.0.1:${PORT}`;
 const HOME = mkdtempSync(join(tmpdir(), "contextpen-offline-"));

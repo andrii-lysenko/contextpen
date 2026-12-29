@@ -14,9 +14,9 @@ import { dirname, extname, join, normalize, resolve } from "node:path";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { checkTrace, isBackgroundLoop, settledAt, traceText } from "../web/recording-words.js";
+import { checkTrace, isBackgroundLoop, settledAt, traceText } from "../plugin/web/recording-words.js";
 
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../plugin");
 const HOME = mkdtempSync(join(tmpdir(), "contextpen-recording-"));
 
 let chromium = null;

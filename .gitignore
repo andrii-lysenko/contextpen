@@ -1,4 +1,4 @@
 node_modules/
 .DS_Store
 # Laid by Claude Code when the plugin is loaded from this folder (--plugin-dir)
-.claude-plugin/types/
+plugin/.claude-plugin/types/

@@ -7,10 +7,10 @@ import { once } from "node:events";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { snapshotOf } from "../web/canvas-words.js";
-import { dataHome, earlierHomeOf, socketPathFor } from "../hub/paths.mjs";
+import { snapshotOf } from "../plugin/web/canvas-words.js";
+import { dataHome, earlierHomeOf, socketPathFor } from "../plugin/hub/paths.mjs";
 
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../plugin");
 const TEMP = mkdtempSync(join(tmpdir(), "contextpen-storage-"));
 let nextPort = 48_000 + Math.floor(Math.random() * 800);
 

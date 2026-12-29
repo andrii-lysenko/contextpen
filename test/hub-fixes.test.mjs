@@ -28,9 +28,9 @@ import { once } from "node:events";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { markLine } from "../hub/context.mjs";
+import { markLine } from "../plugin/hub/context.mjs";
 
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../plugin");
 const PORT = 45_000 + Math.floor(Math.random() * 900);
 const HUB = `http://127.0.0.1:${PORT}`;
 const HUB_PAGE = { origin: `http://localhost:${PORT}` };

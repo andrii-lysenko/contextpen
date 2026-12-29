@@ -1,18 +1,12 @@
 {
-	"name": "contextpen",
-	"version": "0.3.0",
+	"name": "contextpen-repository",
 	"private": true,
-	"description": "Mark up pages and media for Claude, and watch Claude draw back.",
+	"description": "Runs ContextPen's hub and tests from a checkout. The plugin is the plugin folder.",
 	"license": "MIT",
-	"author": "Andrii Lysenko (https://olai.one)",
-	"type": "module",
-	"bin": {
-		"contextpen": "cli/contextpen.mjs"
-	},
 	"scripts": {
-		"start": "node hub/server.mjs",
+		"start": "node plugin/hub/server.mjs",
 		"test": "node --test test/*.test.mjs",
-		"test:plugin": "claude plugin test ."
+		"test:plugin": "sh tests/run.sh"
 	},
 	"engines": {
 		"node": ">=20"

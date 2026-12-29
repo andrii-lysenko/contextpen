@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { renderMarks } from "../hub/context.mjs";
+import { renderMarks } from "../plugin/hub/context.mjs";
 import {
 	classifyStroke,
 	encloses,
@@ -14,7 +14,7 @@ import {
 	regionWords,
 	simplify,
 	subpaths,
-} from "../web/engine.js";
+} from "../plugin/web/engine.js";
 
 const loop = (cx, cy, rx, ry, turns = 1.08) =>
 	Array.from({ length: 40 }, (_, index) => {
@@ -114,7 +114,7 @@ test("marks read as one block per board, numbered, with notes and frames", () =>
 });
 
 test("ink has weight: an outline round the line, thinner where the pen moved fast, a dot for a tap", async () => {
-	const { freehand, outlinePath, partialLine, PENS, spline } = await import("../web/engine.js");
+	const { freehand, outlinePath, partialLine, PENS, spline } = await import("../plugin/web/engine.js");
 	const slow = Array.from({ length: 60 }, (_, index) => ({ x: 100 + index * 2, y: 100 }));
 	const fast = Array.from({ length: 12 }, (_, index) => ({ x: 100 + index * 12, y: 100 }));
 	const widthOf = (outline) => Math.max(...outline.map(([, y]) => y)) - Math.min(...outline.map(([, y]) => y));
@@ -213,8 +213,8 @@ test("a time rounds to the hundredth before the minutes are taken", () => {
 
 // --- three.js picking: what's at a point of a scene's canvas --------------------------------------------------------
 
-const THREE = await import("../web/vendor/three/three.js");
-const { createThreeWatch } = await import("../web/three-scene.js");
+const THREE = await import("../plugin/web/vendor/three/three.js");
+const { createThreeWatch } = await import("../plugin/web/three-scene.js");
 
 /** A scene of one ball, a renderer that only says what it was asked to draw, and the watch over it. */
 const ballScene = ({ geometry = new THREE.SphereGeometry(1, 48, 32), held = null } = {}) => {

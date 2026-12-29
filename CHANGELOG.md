@@ -59,6 +59,9 @@ The first public release, as ContextPen. It was an internal project called Inkwe
 
 What changed before this first release, for anyone who ran an earlier copy from a checkout.
 
+- **The plugin is a folder of the repository.** An install brings `plugin/` alone: the tests, and what builds the
+  canvas's libraries, stay out of it. Excalidraw's other languages, which the canvas never showed, aren't shipped.
+  A checkout is loaded with `claude --plugin-dir /path/to/contextpen/plugin`.
 - **Installing the plugin installs nothing else.** The plugin has no dependencies, and its folder no lockfile, so
   Claude Code runs no install step for it. What the tests need (a browser driver) has a package file of its own in
   `test/`.
@@ -82,7 +85,7 @@ What changed before this first release, for anyone who ran an earlier copy from 
   Excalidraw would fetch from a CDN (its CJK one isn't shipped) is no longer fetched. The settings of Excalidraw's
   own app that its package carries (a Firebase project and key, its sharing and AI backends) are emptied when the
   plugin's copy is built, and the build stops if one comes back.
-- **A privacy page.** [PRIVACY.md](PRIVACY.md) says what ContextPen keeps on your machine and the few times
+- **A privacy page.** [PRIVACY.md](plugin/PRIVACY.md) says what ContextPen keeps on your machine and the few times
   something leaves it. The plugin's manifest names the hosts it reaches, and carries its icon and its links.
 - Comic Shanns' MIT license text is in the notices, beside its copyright line.
 - **Send is yours alone to press.** On a page that runs scripts of its own (a page Claude made, your dev server),

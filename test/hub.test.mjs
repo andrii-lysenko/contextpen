@@ -8,7 +8,7 @@ import { once } from "node:events";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../plugin");
 const PORT = 47_000 + Math.floor(Math.random() * 900);
 const HUB = `http://127.0.0.1:${PORT}`;
 /** A request as the hub's own pages make it (the demo, the viewer): their origin is the hub's. */

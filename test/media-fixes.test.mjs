@@ -22,7 +22,7 @@ import { once } from "node:events";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../plugin");
 const HOME = mkdtempSync(join(tmpdir(), "contextpen-media-"));
 const CWD = join(HOME, "project");
 mkdirSync(CWD, { recursive: true });

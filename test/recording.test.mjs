@@ -5,8 +5,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { cutOf, sheetTimes, stripTimes } from "../web/canvas-film.js";
-import { parseTransform, siteOf } from "../web/recorder.js";
+import { cutOf, sheetTimes, stripTimes } from "../plugin/web/canvas-film.js";
+import { parseTransform, siteOf } from "../plugin/web/recorder.js";
 import {
 	animationLabel,
 	beginsAt,
@@ -26,7 +26,7 @@ import {
 	soundTrace,
 	timingWords,
 	traceText,
-} from "../web/recording-words.js";
+} from "../plugin/web/recording-words.js";
 
 /** A cubic-bezier easing, as CSS defines it. */
 const bezier = (x1, y1, x2, y2) => (x) => {

@@ -1,7 +1,7 @@
 {
 	"name": "contextpen-vendor",
 	"private": true,
-	"description": "Builds the browser bundles the canvas loads (Excalidraw, React, Mermaid import) into web/vendor. Run `npm install && npm run build` here.",
+	"description": "Builds the browser bundles the canvas loads (Excalidraw, React, Mermaid import) into plugin/web/vendor. Run `npm install && npm run build` here.",
 	"type": "module",
 	"scripts": {
 		"build": "node build.mjs"

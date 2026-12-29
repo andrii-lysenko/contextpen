@@ -1,21 +1,21 @@
 /**
- * Builds what the pages load from web/vendor, so nothing comes from a CDN:
- * - web/vendor/excalidraw: Excalidraw, React and the Mermaid import as browser modules, with Excalidraw's styles
+ * Builds what the pages load from plugin/web/vendor, so nothing comes from a CDN:
+ * - excalidraw: Excalidraw (in English), React and the Mermaid import as browser modules, with Excalidraw's styles
  *   and fonts (all but the large CJK one), for the canvas;
- * - web/vendor/three: three.js with its orbit controls, a studio light and the glTF, OBJ and STL loaders, for the
+ * - three: three.js with its orbit controls, a studio light and the glTF, OBJ and STL loaders, for the
  *   3D view.
  *
  * And THIRD_PARTY_NOTICES.md at the plugin's root: every package that ends up in those files, with its license
  * text, and the fonts' notices.
  */
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { build } from "esbuild";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const web = join(here, "../web/vendor");
+const web = join(here, "../plugin/web/vendor");
 const out = join(web, "excalidraw");
 const three = join(web, "three");
 const modules = join(here, "node_modules");
@@ -24,6 +24,24 @@ const dist = join(modules, "@excalidraw/excalidraw/dist/prod");
 rmSync(out, { recursive: true, force: true });
 rmSync(three, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
+
+// The canvas is in English: its page never sets Excalidraw's `langCode`. Every other translation resolves to the English
+// one, so none is written, and a language asked for all the same would show in English.
+const locales = join(dist, "locales");
+const english = readdirSync(locales).filter((name) => /^en-[A-Z0-9]+\.js$/.test(name));
+if (english.length !== 1) throw new Error(`Excalidraw's English texts not found in ${locales}. Check what the package carries now.`);
+const translations = new Set(readdirSync(locales).filter((name) => /^[a-z]{2,3}(?:-[A-Za-z]{2,4})?-[A-Z0-9]{8}\.js$/.test(name) && name !== english[0]));
+const left = new Set();
+const englishOnly = {
+	name: "english-only",
+	setup(build) {
+		build.onResolve({ filter: /\/locales\/[^/]+\.js$/ }, ({ path }) => {
+			if (!translations.has(basename(path))) return undefined;
+			left.add(basename(path));
+			return { path: join(locales, english[0]) };
+		});
+	},
+};
 
 const result = await build({
 	entryPoints: { excalidraw: join(here, "excalidraw-entry.js"), mermaid: join(here, "mermaid-entry.js") },
@@ -39,7 +57,9 @@ const result = await build({
 	outdir: out,
 	metafile: true,
 	logLevel: "warning",
+	plugins: [englishOnly],
 });
+if (left.size < 50) throw new Error(`Only ${left.size} of Excalidraw's translations were left out. Check how the package loads them now.`);
 
 // Excalidraw's package carries its own app's settings: its Firebase project and key, and its sharing, AI and
 // collaboration backends. The package reads only the two library addresses, so the rest are emptied here: the plugin
@@ -188,5 +208,5 @@ ${bundled.map(section).join("\n\n")}
 
 ${section({ name: "three", version: threePackage.version, license: threePackage.license, text: readFileSync(join(modules, "three/LICENSE"), "utf8").trim() })}
 `;
-writeFileSync(join(here, "../THIRD_PARTY_NOTICES.md"), notices);
+writeFileSync(join(here, "../plugin/THIRD_PARTY_NOTICES.md"), notices);
 console.log(`Built ${out} and ${three}; ${bundled.length + 1} packages and ${fonts.length} fonts in THIRD_PARTY_NOTICES.md`);

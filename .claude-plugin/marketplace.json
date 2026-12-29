@@ -8,7 +8,7 @@
 	"plugins": [
 		{
 			"name": "contextpen",
-			"source": "./",
+			"source": "./plugin",
 			"description": "Circle, underline and write on pages, videos and a shared canvas: your marks reach Claude as words, and Claude draws back.",
 			"version": "0.3.0",
 			"author": {

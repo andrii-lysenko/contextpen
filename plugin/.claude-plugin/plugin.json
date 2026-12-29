@@ -1,0 +1,36 @@
+{
+	"name": "contextpen",
+	"displayName": "ContextPen",
+	"version": "0.3.0",
+	"description": "Circle, underline and write on pages, videos and a shared canvas: your marks reach Claude as words, and Claude draws back.",
+	"author": {
+		"name": "Andrii Lysenko",
+		"url": "https://olai.one"
+	},
+	"license": "MIT",
+	"homepage": "https://github.com/andrii-lysenko/contextpen",
+	"repository": "https://github.com/andrii-lysenko/contextpen",
+	"icon": "./.claude-plugin/icon.png",
+	"documentationUrl": "https://github.com/andrii-lysenko/contextpen/blob/main/plugin/README.md",
+	"supportUrl": "https://github.com/andrii-lysenko/contextpen/issues",
+	"privacyPolicyUrl": "https://github.com/andrii-lysenko/contextpen/blob/main/plugin/PRIVACY.md",
+	"network": {
+		"hosts": [
+			"127.0.0.1:4710",
+			"127.0.0.1:4711",
+			"localhost",
+			"libraries.excalidraw.com",
+			"us-central1-excalidraw-room-persistence.cloudfunctions.net"
+		]
+	},
+	"keywords": [
+		"annotation",
+		"markup",
+		"whiteboard",
+		"canvas",
+		"excalidraw",
+		"video",
+		"review"
+	],
+	"types": "./types/index.d.ts"
+}

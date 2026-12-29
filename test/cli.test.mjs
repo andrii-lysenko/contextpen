@@ -8,7 +8,7 @@ import { dirname, join, resolve } from "node:path";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../plugin");
 const { version: VERSION } = JSON.parse(readFileSync(join(ROOT, ".claude-plugin/plugin.json"), "utf8"));
 
 /**
